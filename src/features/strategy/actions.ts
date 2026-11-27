@@ -11,7 +11,7 @@ import {
   targetPatchSchema,
   targetTickerSchema,
 } from "./schemas";
-import { deleteTargetAsset, findTargetAsset, upsertTargetAsset } from "./server/target-asset-repo";
+import { findTargetAsset, hideTargetAsset, upsertTargetAsset } from "./server/target-asset-repo";
 
 /** A classe pelo catálogo: ACAO, ou FII para todo o resto (como o snapshot). */
 async function classOf(ticker: string): Promise<"FII" | "ACAO"> {
@@ -33,7 +33,16 @@ export const addTargetAssetAction = authActionClient
       );
     }
     const category = actual === "ACAO" ? "ACAO" : suggestCategory(await getCatalogSubType(ticker));
-    await upsertTargetAsset(ctx.tenant.portfolioId, ticker, {}, { inStrategy: true, category });
+    // Um ativo removido antes volta: na estratégia, visível e com a categoria guardada (ou a sugerida).
+    const stored = await findTargetAsset(ctx.tenant.portfolioId, ticker);
+    await upsertTargetAsset(
+      ctx.tenant.portfolioId,
+      ticker,
+      stored?.hidden
+        ? { hidden: false, inStrategy: true, category: stored.category ?? category }
+        : {},
+      { inStrategy: true, category },
+    );
     refresh();
     return { ok: true as const };
   });
@@ -103,9 +112,8 @@ export const removeTargetAssetAction = authActionClient
   .metadata({ actionName: "removeTargetAsset", traceInput: ["ticker"] })
   .inputSchema(targetTickerSchema)
   .action(async ({ parsedInput, ctx }) => {
-    if (!(await deleteTargetAsset(ctx.tenant.portfolioId, parsedInput.ticker))) {
-      throw new ActionError("Ativo não encontrado na Carteira Alvo.");
-    }
+    // Em carteira ou não, o ativo some da tabela (`hidden`); o "Adicionar" o traz de volta.
+    await hideTargetAsset(ctx.tenant.portfolioId, parsedInput.ticker);
     refresh();
     return { ok: true as const };
   });

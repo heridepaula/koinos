@@ -54,6 +54,8 @@ export type TargetConfig = {
   suggestedPercent: number | null;
   category: Category | null;
   bias: Bias | null;
+  /** Removido da Carteira Alvo pelo dono: some da tabela mesmo em carteira. */
+  hidden?: boolean;
 };
 
 export type PositionRow = {

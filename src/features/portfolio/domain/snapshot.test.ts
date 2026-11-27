@@ -790,3 +790,32 @@ describe("buildSnapshot: aviso de divergência do teto (spec divergencia-teto)",
     expect(stock?.ceilingCheck).toBeNull();
   });
 });
+
+describe("buildSnapshot: ativo removido da Carteira Alvo (hidden)", () => {
+  it("some da tabela e do alerta mesmo em carteira, e continua nas posições", () => {
+    const input = portfolio(500, null);
+    const hidden = {
+      ...input,
+      targets: [
+        ...input.targets.filter((t) => t.ticker !== "QQQQ11"),
+        { ...target("QQQQ11", false, null, null), hidden: true },
+      ],
+    };
+    const snapshot = buildSnapshot(hidden);
+    expect(snapshot.strategy.rows.map((row) => row.ticker)).toEqual(["AAAA11", "BBBB11"]);
+    expect(snapshot.alerts.map((alert) => alert.id)).not.toContain("sem-configuracao");
+    expect(snapshot.positions.map((row) => row.ticker)).toContain("QQQQ11");
+  });
+
+  it("sem configuração, o FII em carteira aparece na tabela (fora da estratégia)", () => {
+    const input = portfolio(500, null);
+    const snapshot = buildSnapshot({
+      ...input,
+      targets: input.targets.filter((t) => t.ticker !== "QQQQ11"),
+    });
+    expect(snapshot.strategy.rows.find((row) => row.ticker === "QQQQ11")).toMatchObject({
+      configured: false,
+      inStrategy: false,
+    });
+  });
+});

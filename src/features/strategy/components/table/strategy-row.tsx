@@ -111,17 +111,15 @@ export function StrategyRow({ row, stock = false }: { row: StrategyRowData; stoc
         <PriorityBadge priority={row.priority} />
       </TableCell>
       <TableCell className="pr-(--card-spacing) text-right">
-        {row.configured ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remover ${row.ticker} da Carteira Alvo`}
-            disabled={removing}
-            onClick={remove}
-          >
-            <Trash2Icon />
-          </Button>
-        ) : null}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remover ${row.ticker} da Carteira Alvo`}
+          disabled={removing}
+          onClick={remove}
+        >
+          <Trash2Icon />
+        </Button>
       </TableCell>
     </TableRow>
   );

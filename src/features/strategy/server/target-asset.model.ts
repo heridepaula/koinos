@@ -13,6 +13,8 @@ export interface TargetAssetDoc {
   suggestedPercent: number | null;
   category: Category | null;
   bias: Bias | null;
+  /** Removido da Carteira Alvo: some da tabela mesmo com posição (a categoria fica). */
+  hidden: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -28,6 +30,7 @@ const targetAssetSchema = new Schema<TargetAssetDoc>(
     suggestedPercent: { type: Number, default: null, min: 0, max: 100 },
     category: { type: String, enum: [...CATEGORIES, null], default: null },
     bias: { type: String, enum: [...BIASES, null], default: null },
+    hidden: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

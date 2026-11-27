@@ -351,15 +351,15 @@ export function buildSnapshot({
     })
     .sort((a, b) => b.currentValue - a.currentValue);
 
-  // Carteira Alvo: tudo o que está em carteira ou configurado, por classe. As cotações vencidas
-  // contam todos os ativos.
+  // Carteira Alvo: tudo o que está em carteira ou configurado, por classe, menos o que o dono
+  // removeu (`hidden`, mesmo em carteira). As cotações vencidas contam todos os ativos.
   const quoteTickers = [
     ...new Set([...open.map((p) => p.ticker), ...targets.map((t) => t.ticker)]),
   ];
   const rowsOf = (cls: StrategyClass): StrategyRow[] => {
     const strategy = strategies[cls];
     return quoteTickers
-      .filter((ticker) => classKey(ticker) === cls)
+      .filter((ticker) => classKey(ticker) === cls && !targetByTicker.get(ticker)?.hidden)
       .map((ticker) => {
         const target = targetByTicker.get(ticker);
         const info = prices.get(ticker);

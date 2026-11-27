@@ -18,7 +18,7 @@ export type TargetPatch = {
 
 /**
  * Salvar um campo e remover o ativo: as mesmas ações na linha da tabela e na folha do celular.
- * `onRemoved` fecha a folha: o ativo removido (sem posição) some da lista.
+ * `onRemoved` fecha a folha: o ativo removido some da lista, mesmo em carteira.
  */
 export function useTargetRow(ticker: string, { onRemoved }: { onRemoved?: () => void } = {}) {
   const update = useAction(updateTargetAssetAction, {

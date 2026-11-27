@@ -234,12 +234,10 @@ function StrategySheet({
             />
           </div>
         ) : null}
-        {row.configured ? (
-          <Button variant="destructive" className="h-12" disabled={removing} onClick={remove}>
-            <Trash2Icon />
-            Remover da Carteira Alvo
-          </Button>
-        ) : null}
+        <Button variant="destructive" className="h-12" disabled={removing} onClick={remove}>
+          <Trash2Icon />
+          Remover da Carteira Alvo
+        </Button>
       </DrawerBody>
     </DrawerContent>
   );

@@ -1,5 +1,5 @@
 import "server-only";
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { connectMongo } from "@/shared/db/mongo";
 import type { Bias } from "../domain/bias";
 import type { Category } from "../domain/categories";
@@ -15,11 +15,16 @@ export type TargetAssetRecord = {
   suggestedPercent: number | null;
   category: Category | null;
   bias: Bias | null;
+  /** Removido da Carteira Alvo pelo dono: some da tabela mesmo em carteira. */
+  hidden: boolean;
 };
 
 export type TargetAssetPatch = Partial<Omit<TargetAssetRecord, "ticker">>;
 
 const toObjectId = (id: string) => new Types.ObjectId(id);
+
+/** Os crons ignoram o que o dono removeu da Carteira Alvo. */
+const visible = () => ({ hidden: mongoose.trusted({ $ne: true }) });
 
 const DEFAULTS: Omit<TargetAssetRecord, "ticker"> = {
   inStrategy: true,
@@ -28,6 +33,7 @@ const DEFAULTS: Omit<TargetAssetRecord, "ticker"> = {
   suggestedPercent: null,
   category: null,
   bias: null,
+  hidden: false,
 };
 
 function toRecord(doc: TargetAssetDoc): TargetAssetRecord {
@@ -39,6 +45,7 @@ function toRecord(doc: TargetAssetDoc): TargetAssetRecord {
     suggestedPercent: doc.suggestedPercent ?? null,
     category: doc.category ?? null,
     bias: doc.bias ?? null,
+    hidden: doc.hidden ?? false,
   };
 }
 
@@ -83,11 +90,20 @@ export async function upsertTargetAsset(
   );
 }
 
-/** Devolve false se o ativo não estava configurado nesta carteira. */
-export async function deleteTargetAsset(portfolioId: string, ticker: string): Promise<boolean> {
-  await connectMongo();
-  const result = await TargetAssetModel.deleteOne({ portfolioId: toObjectId(portfolioId), ticker });
-  return result.deletedCount === 1;
+/**
+ * Tira o ativo da Carteira Alvo: sai da estratégia, perde rank, teto, % e viés e some da tabela,
+ * mesmo em carteira (sem o documento, um ativo com posição voltaria como linha). A categoria fica,
+ * porque a composição do patrimônio usa. O "Adicionar" o traz de volta.
+ */
+export async function hideTargetAsset(portfolioId: string, ticker: string): Promise<void> {
+  await upsertTargetAsset(portfolioId, ticker, {
+    hidden: true,
+    inStrategy: false,
+    rank: null,
+    ceilingPrice: null,
+    suggestedPercent: null,
+    bias: null,
+  });
 }
 
 /**
@@ -97,6 +113,7 @@ export async function deleteTargetAsset(portfolioId: string, ticker: string): Pr
 export async function listAllTargetRanks(): Promise<{ ticker: string; rank: number | null }[]> {
   await connectMongo();
   const rows = await TargetAssetModel.aggregate<{ _id: string; rank: number | null }>([
+    { $match: { hidden: { $ne: true } } },
     { $group: { _id: "$ticker", rank: { $min: "$rank" } } },
   ]);
   return rows.map((row) => ({ ticker: row._id, rank: row.rank ?? null }));
@@ -130,5 +147,5 @@ export async function listAllTargetSignals(): Promise<
 /** Tickers configurados em qualquer carteira. Uso interno do cron: só tickers, nada de usuário. */
 export async function listAllTargetTickers(): Promise<string[]> {
   await connectMongo();
-  return TargetAssetModel.distinct("ticker");
+  return TargetAssetModel.distinct("ticker", visible());
 }
