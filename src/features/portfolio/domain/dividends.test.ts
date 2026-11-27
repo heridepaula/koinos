@@ -377,6 +377,40 @@ describe("upcomingDividends: item da B3 com anúncio do Fundamentus", () => {
     });
     expect(upcoming.map((item) => item.ticker)).toEqual(["PETR4", "EGIE3"]);
   });
+
+  it("sem anúncio, o crédito da B3 também tira o item pago (SNAG11 e XPML11 em 27/11/2026)", () => {
+    const upcoming = upcomingDividends({
+      ...base,
+      schedules: new Map(),
+      now: new Date("2026-11-27T15:00:00Z"),
+      forecast: {
+        asOf: at("2026-11-27"),
+        items: [
+          forecastItem("SNAG11", "RENDIMENTO", "2026-11-25", 1200),
+          forecastItem("XPML11", "RENDIMENTO", "2026-11-25", 240),
+          forecastItem("EGIE3", "DIVIDENDO", null, 75.64),
+        ],
+      },
+      received: [
+        paid("SNAG11", "RENDIMENTO", 1200, "2026-11-25"),
+        paid("XPML11", "RENDIMENTO", 240, "2026-11-25"),
+      ],
+    });
+    expect(upcoming.map((item) => item.ticker)).toEqual(["EGIE3"]);
+  });
+
+  it("sem anúncio e sem crédito, o item da B3 continua (a pagar)", () => {
+    const upcoming = upcomingDividends({
+      ...base,
+      schedules: new Map(),
+      forecast: {
+        asOf: at("2026-11-05"),
+        items: [forecastItem("XPML11", "RENDIMENTO", "2026-11-25", 240)],
+      },
+      received: [paid("XPML11", "RENDIMENTO", 240, "2026-10-24")],
+    });
+    expect(upcoming.map((item) => [item.ticker, item.source])).toEqual([["XPML11", "B3"]]);
+  });
 });
 
 describe("monthSummary: detalhes dos cards do mês", () => {

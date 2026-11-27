@@ -188,6 +188,21 @@ export function upcomingDividends(input: {
         usedCredits.add(credit);
         continue;
       }
+    } else if (item.payDate) {
+      // Sem anúncio, o crédito da B3 do mesmo ativo e tipo perto da data também confirma: a foto
+      // de 27/11/2026 ainda trazia o SNAG11 e o XPML11 pagos em 25/11, e eles apareciam duas vezes.
+      const payDate = item.payDate.getTime();
+      const credit = input.received.find(
+        (entry) =>
+          !usedCredits.has(entry) &&
+          entry.ticker === item.ticker &&
+          sameKind(entry.kind, item.kind) &&
+          Math.abs(entry.paidAt.getTime() - payDate) <= tolerance,
+      );
+      if (credit) {
+        usedCredits.add(credit);
+        continue;
+      }
     }
     result.push({
       ticker: item.ticker,
