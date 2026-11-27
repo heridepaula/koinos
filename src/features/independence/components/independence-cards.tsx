@@ -16,7 +16,14 @@ import {
 import { durationLabel } from "../domain/plan";
 import type { IndependencePlan, IndependenceSummary } from "../domain/types";
 import { VerdictChip, YieldSplit } from "./figures";
-import { forecastTitle, forecastVerdict, monthSlash, retirementLabel, yieldLabel } from "./format";
+import {
+  forecastTitle,
+  forecastVerdict,
+  monthSlash,
+  retirementLabel,
+  soloForecast,
+  yieldLabel,
+} from "./format";
 import { ProgressBar } from "./progress-bar";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
@@ -149,6 +156,7 @@ export function ForecastCard({
   const months = summary.months;
   const pending = months !== null && months > 0;
   const yearlyGrowth = Math.pow(1 + summary.monthlyYieldRate, 12) - 1;
+  const solo = soloForecast(plan, summary);
   return (
     <Card className="card-lift">
       <CardContent className="@container/forecast">
@@ -182,6 +190,21 @@ export function ForecastCard({
                 {money(summary.monthlyDividendsToday)} hoje a {money(summary.monthlyYield)} por mês
                 na meta.
               </p>
+            ) : null}
+            {solo ? (
+              <div className="mt-1 grid gap-2 border-t border-border/70 pt-4">
+                <h3 className="text-subheadline text-muted-foreground">Só com os proventos</h3>
+                {solo.selfSufficient ? (
+                  <VerdictChip tone="gain">Seus proventos já bastam</VerdictChip>
+                ) : null}
+                <StatList className="border-t-0 pt-0">
+                  <StatRow label="Sem aporte do bolso" value={solo.age} />
+                  {solo.saved !== null ? (
+                    <StatRow label="O aporte de hoje antecipa" value={solo.saved} />
+                  ) : null}
+                </StatList>
+                <MetricNote>{solo.note}</MetricNote>
+              </div>
             ) : null}
           </section>
           <section className="grid content-start gap-3 border-t border-border/70 pt-5 @min-[640px]/forecast:border-t-0 @min-[640px]/forecast:border-l @min-[640px]/forecast:pt-0 @min-[640px]/forecast:pl-8">

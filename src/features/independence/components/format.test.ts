@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { independenceSummary } from "../domain/plan";
 import type { IndependencePlan } from "../domain/types";
-import { forecastTitle, forecastVerdict, monthSlash, retirementLabel, yieldLabel } from "./format";
+import {
+  forecastTitle,
+  forecastVerdict,
+  monthSlash,
+  retirementLabel,
+  soloForecast,
+  yieldLabel,
+} from "./format";
 
 /** O exemplo da spec v2 §2.6, com a conta de §10: aos ~47, alvo 45. */
 const example: IndependencePlan = {
@@ -114,5 +121,36 @@ describe("retirementLabel", () => {
 describe("monthSlash", () => {
   it("AAAA-MM vira MM/AAAA", () => {
     expect(monthSlash("2042-09")).toBe("09/2042");
+  });
+});
+
+describe("soloForecast", () => {
+  it("o exemplo: sem o bolso aos ~50, e o aporte de hoje antecipa 3 anos e 1 mês", () => {
+    const solo = soloForecast(example, summaryOf(example, 1_000_000, 8_000));
+    expect(solo).toEqual({
+      age: "aos ~50, daqui a 10 anos e 3 meses",
+      saved: "3 anos e 1 mês",
+      selfSufficient: false,
+      note: "Sem o bolso, a meta chegaria 5 anos e 3 meses depois dos 45, só com os proventos reinvestidos.",
+    });
+  });
+
+  it("autossuficiente: o aporte do bolso vira opcional para a idade alvo", () => {
+    const plan = { ...example, targetAge: 60 };
+    const solo = soloForecast(plan, summaryOf(plan, 1_000_000, 8_000))!;
+    expect(solo.selfSufficient).toBe(true);
+    expect(solo.note).toContain("opcional");
+    expect(solo.note).toContain("até os 60");
+  });
+
+  it("sem patrimônio, sem previsão só com os proventos", () => {
+    const solo = soloForecast(example, summaryOf(example, 0, 8_000))!;
+    expect(solo.age).toBe("sem previsão");
+    expect(solo.selfSufficient).toBe(false);
+  });
+
+  it("nada a comparar: meta alcançada ou sem aporte do bolso", () => {
+    expect(soloForecast(example, summaryOf(example, 9_000_000, 8_000))).toBeNull();
+    expect(soloForecast(example, summaryOf(example, 1_000_000, 0))).toBeNull();
   });
 });

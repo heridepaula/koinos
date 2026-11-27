@@ -296,6 +296,71 @@ describe("o prazo: juros compostos com o DY reinvestido", () => {
   });
 });
 
+describe("só com os proventos: sem aporte do bolso", () => {
+  it("o exemplo: 123 meses sem o bolso, aos ~50, e o aporte de hoje antecipa 37 meses", () => {
+    const summary = summaryOf(example);
+    let patrimony = 1_000_000;
+    let months = 0;
+    while (patrimony < summary.target) {
+      patrimony += patrimony * summary.monthlyYieldRate;
+      months += 1;
+    }
+    expect(summary.monthsWithoutAporte).toBe(months);
+    expect(months).toBe(123);
+    expect(summary.predictedAgeWithoutAporte).toBe(50);
+    expect(summary.targetMonthWithoutAporte).toBe("2037-02");
+    expect(summary.monthsSavedByAporte).toBe(123 - 86);
+    expect(summary.selfSufficient).toBe(false);
+  });
+
+  it("autossuficiente quando os proventos sozinhos chegam até a idade alvo", () => {
+    const summary = summaryOf(plan({ targetAge: 60 })); // 123 meses de 240
+    expect(summary.selfSufficient).toBe(true);
+  });
+
+  it("com a meta alcançada, os dois prazos são zero e não há antecipação", () => {
+    const summary = summaryOf(example, 9_000_000);
+    expect(summary.monthsWithoutAporte).toBe(0);
+    expect(summary.selfSufficient).toBe(true);
+    expect(summary.monthsSavedByAporte).toBeNull();
+  });
+
+  it("sem patrimônio, os proventos não chegam: sem previsão e não autossuficiente", () => {
+    const summary = summaryOf(example, 0);
+    expect(summary.monthsWithoutAporte).toBeNull();
+    expect(summary.predictedAgeWithoutAporte).toBeNull();
+    expect(summary.selfSufficient).toBe(false);
+    expect(summary.monthsSavedByAporte).toBeNull();
+  });
+
+  it("sem aporte do bolso hoje, os dois cenários são o mesmo", () => {
+    const summary = summaryOf(example, 1_000_000, 0);
+    expect(summary.monthsWithoutAporte).toBe(summary.months);
+    expect(summary.monthsSavedByAporte).toBe(0);
+  });
+
+  it("com a idade alvo hoje, só é autossuficiente quem já alcançou a meta", () => {
+    expect(summaryOf(plan({ targetAge: 40 })).selfSufficient).toBe(false);
+  });
+
+  it("nunca antes do prazo com o bolso, em 500 planos sorteados", () => {
+    const random = seeded(20261127);
+    for (let i = 0; i < 500; i++) {
+      const summary = summaryOf(
+        randomPlan(random),
+        Math.round(random() * 5_000_000),
+        Math.round(random() * 30_000),
+        0.04 + random() * 0.14,
+      );
+      if (summary.months === null || summary.monthsWithoutAporte === null) continue;
+      expect(summary.monthsWithoutAporte).toBeGreaterThanOrEqual(summary.months);
+      if (summary.months > 0) {
+        expect(summary.monthsSavedByAporte).toBe(summary.monthsWithoutAporte - summary.months);
+      }
+    }
+  });
+});
+
 describe("o que a meta recebe por mês (§2.7)", () => {
   it("as duas partes somam o total, e os 24% arredondam para cima no centavo", () => {
     expect(yieldSplit(1_000_000, 0.01)).toEqual({

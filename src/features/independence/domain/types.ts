@@ -110,6 +110,22 @@ export type IndependenceSummary = {
   requiredAporte: number | null;
   /** O que o bolso precisa pôr a mais por mês, além do aporte de hoje: o necessário − o de hoje. */
   extraAporte: number | null;
+  /**
+   * Meses até a meta sem nenhum aporte do bolso, só com os proventos reinvestidos: 0 quando
+   * alcançada, null quando o patrimônio não cresce sozinho (zero).
+   */
+  monthsWithoutAporte: number | null;
+  /** AAAA-MM do prazo sem o bolso, ou null. */
+  targetMonthWithoutAporte: string | null;
+  /** Idade atual + ⌊meses sem o bolso ÷ 12⌋; null sem prazo. */
+  predictedAgeWithoutAporte: number | null;
+  /**
+   * Os proventos já bastam: sem aporte do bolso, a meta chega até a idade alvo (ou já chegou). O
+   * aporte do bolso vira opcional para a idade escolhida.
+   */
+  selfSufficient: boolean;
+  /** Quantos meses o aporte de hoje antecipa a meta; null com a meta alcançada ou sem prazo. */
+  monthsSavedByAporte: number | null;
 };
 
 /** O DTO da página. */

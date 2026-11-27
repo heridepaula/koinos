@@ -56,3 +56,47 @@ export function yieldLabel(summary: IndependenceSummary): string {
     ? `o DY de ${rate} ao ano dos seus ativos`
     : `o rendimento de referência de ${rate} ao ano`;
 }
+
+/** O cenário só com os proventos, para o card do prazo. */
+export type SoloForecast = {
+  /** "aos ~50, daqui a 10 anos e 3 meses" ou "sem previsão". */
+  age: string;
+  /** "3 anos e 1 mês", quanto o aporte de hoje antecipa; null sem diferença. */
+  saved: string | null;
+  selfSufficient: boolean;
+  /** A frase da nota. */
+  note: string;
+};
+
+/**
+ * O prazo sem nenhum aporte do bolso, ao lado do de hoje. Null quando não há o que comparar: a meta
+ * já alcançada, sem previsão com o bolso ou sem aporte do bolso hoje (os dois cenários são o mesmo).
+ */
+export function soloForecast(
+  plan: IndependencePlan,
+  summary: IndependenceSummary,
+): SoloForecast | null {
+  if (summary.months === null || summary.months === 0 || summary.monthlyAporte <= 0) return null;
+  const alone = summary.monthsWithoutAporte;
+  if (alone === null || summary.predictedAgeWithoutAporte === null) {
+    return {
+      age: "sem previsão",
+      saved: null,
+      selfSufficient: false,
+      note: "Sem o bolso, os proventos sozinhos não levam o patrimônio à meta.",
+    };
+  }
+  const age = `aos ~${summary.predictedAgeWithoutAporte}, daqui a ${durationLabel(alone)}`;
+  const saved =
+    summary.monthsSavedByAporte !== null && summary.monthsSavedByAporte > 0
+      ? durationLabel(summary.monthsSavedByAporte)
+      : null;
+  return {
+    age,
+    saved,
+    selfSufficient: summary.selfSufficient,
+    note: summary.selfSufficient
+      ? `Mesmo sem novos aportes do bolso, os proventos reinvestidos chegam à meta até os ${plan.targetAge}: o aporte do bolso virou opcional para essa idade e só antecipa a data.`
+      : `Sem o bolso, a meta chegaria ${durationLabel(alone - 12 * summary.years)} depois dos ${plan.targetAge}, só com os proventos reinvestidos.`,
+  };
+}

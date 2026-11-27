@@ -241,6 +241,8 @@ export function independenceSummary(input: {
   const months = monthsToTarget({ pv: patrimony, fv: target, pmt: monthlyAporte, r: rate });
   const untilTarget = 12 * years;
   const reachesInTime = months !== null && months <= untilTarget;
+  // O mesmo prazo sem o bolso: só os proventos reinvestidos fazem o patrimônio crescer.
+  const monthsAlone = monthsToTarget({ pv: patrimony, fv: target, pmt: 0, r: rate });
   const required =
     years > 0 && !reachesInTime
       ? cents(requiredAporte({ pv: patrimony, fv: target, r: rate, m: untilTarget }))
@@ -275,5 +277,13 @@ export function independenceSummary(input: {
     slackMonths: years > 0 && reachesInTime ? untilTarget - months : null,
     requiredAporte: required,
     extraAporte: required === null ? null : cents(Math.max(0, required - monthlyAporte)),
+    monthsWithoutAporte: monthsAlone,
+    targetMonthWithoutAporte:
+      monthsAlone === null ? null : targetMonthKey(currentMonth, monthsAlone),
+    predictedAgeWithoutAporte:
+      monthsAlone === null ? null : plan.currentAge + Math.floor(monthsAlone / 12),
+    selfSufficient: monthsAlone !== null && monthsAlone <= untilTarget,
+    monthsSavedByAporte:
+      months === null || monthsAlone === null || months === 0 ? null : monthsAlone - months,
   };
 }

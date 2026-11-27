@@ -401,3 +401,11 @@ Pedido do dono, olhando o `TargetCard` no ar: "um está com informação demais 
 No iPhone, os valores da lista não quebram mais no meio ("-R$" numa linha e o número na outra).
 
 - **`components/format.test.ts`:** `retirementLabel` com 5 anos, 1 ano (singular) e a idade alvo hoje.
+
+### 10.9 Só com os proventos: o prazo sem aporte do bolso (2026-11-27)
+
+Pedido do dono: ver em quanto tempo a meta chega se o aporte do bolso parar hoje, e saber quando os proventos já bastam sozinhos.
+
+- `independenceSummary` roda `monthsToTarget` uma segunda vez com `pmt = 0` e o mesmo `r = y` da §10.3 (DY ÷ 12, não `(1 + DY)^(1/12) − 1`, e a meta continua a de `targetForLiving`, não renda ÷ y). Saem `monthsWithoutAporte` (null sem patrimônio), `targetMonthWithoutAporte`, `predictedAgeWithoutAporte` (idade atual + ⌊meses ÷ 12⌋, como o prazo com o bolso), `monthsSavedByAporte` (sem o bolso − com o bolso; null com a meta alcançada ou sem prazo) e `selfSufficient`: os meses sem o bolso ≤ 12 × anos até a idade alvo (com a meta alcançada, verdadeiro; com a idade alvo hoje, só quem já alcançou).
+- **Tela** (`ForecastCard`, coluna esquerda): o bloco "Só com os proventos" (`soloForecast`, `components/format.ts`), com o selo verde "Seus proventos já bastam" quando autossuficiente, as linhas "Sem aporte do bolso" e "O aporte de hoje antecipa", e uma nota (autossuficiente: o aporte virou opcional para a idade alvo; senão, quanto tempo depois dela a meta chegaria sem o bolso). Não aparece com a meta alcançada, sem previsão com o bolso ou sem aporte do bolso hoje (os dois cenários seriam o mesmo).
+- **Exemplo de §10.5:** sem o bolso, 123 meses (02/2037), aos ~50; o aporte de R$ 8.000 antecipa 37 meses (3 anos e 1 mês). Com a idade alvo 60, autossuficiente.
