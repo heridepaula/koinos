@@ -104,6 +104,7 @@ A **família** é o código sem os dois últimos dígitos (`SNCI12` → `SNCI`).
 ### 5.4 Conversões (incorporação e troca de ticker)
 
 - **Destino:** o FII creditado pela `Atualização` sem recibo, na data dessa linha.
+- **Mudou em 2026-11-27** (`2026-11-27-incorporacao-sem-resgate-design.md`): todo FII com posição, sem lançamento depois e sem "Atualização" própria no dia é candidato, e o Resgate e o "fora do catálogo" só pesam na sugestão, ao lado do nome do produto e do subtipo. A regra abaixo é a de antes.
 - **Origem sugerida:** um FII da carteira que, naquela data, cumpra estas condições:
   - tem posição em aberto;
   - não tem lançamento depois dela;

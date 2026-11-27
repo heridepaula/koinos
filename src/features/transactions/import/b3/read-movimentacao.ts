@@ -39,7 +39,9 @@ export function readMovimentacao(sheets: readonly SheetInput[]): MovimentacaoDat
   data.slice(1).forEach((cells, index) => {
     const row = index + 2;
     if (cells.every((cell) => cellText(cell) === "")) return;
-    const code = cellText(cells[columns.product]).split(" - ")[0]!.trim().toUpperCase();
+    const [product = "", ...rest] = cellText(cells[columns.product]).split(" - ");
+    const code = product.trim().toUpperCase();
+    const name = rest.join(" - ").trim() || null;
     const date = parseB3Date(cells[columns.date]);
     if (!date) {
       rowErrors.push({ sheet: SHEET, row, ticker: code || null, message: "Data inválida." });
@@ -53,6 +55,7 @@ export function readMovimentacao(sheets: readonly SheetInput[]): MovimentacaoDat
       date,
       kind: cellText(cells[columns.kind]),
       code,
+      name,
       quantity: parseB3Number(cells[columns.quantity]),
       unitPrice: parseB3Number(cells[columns.price]),
       value: parseB3Number(cells[columns.value]),

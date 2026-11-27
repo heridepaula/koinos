@@ -40,6 +40,8 @@ export type MovementRow = {
   kind: string;
   /** Código do produto (antes de " - "), ex.: SNCI13 ou "Tesouro Selic 2027". */
   code: string;
+  /** Nome do produto (depois do primeiro " - "), ex.: "SUNO RECEBÍVEIS IMOBILIÁRIOS FDO DE INV IMOB". */
+  name?: string | null;
   quantity: number | null;
   unitPrice: number | null;
   value: number | null;

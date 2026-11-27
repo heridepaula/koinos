@@ -2,6 +2,7 @@ import { findOversells } from "../../domain/positions";
 import type { LedgerEntry, PriceSource, TransactionSource } from "../../domain/types";
 import type { ParsedPlanilha } from "../parse-planilha";
 import { classify, type Classification } from "./classify";
+import { rankConversionSources } from "./conversion";
 import {
   DAY,
   EPSILON,
@@ -101,6 +102,11 @@ type SimContext = {
   outOfCatalog: (ticker: string) => boolean;
   /** Só FII tem conversão: a "Atualização" de uma ação só confere o saldo. */
   isFii: (ticker: string) => boolean;
+  /** `TICKER:aaaa-mm-dd` de cada "Atualização" de crédito: a B3 confirmou o FII naquele dia. */
+  updatedOn: ReadonlySet<string>;
+  /** Nome do produto no extrato e subtipo no catálogo, para sugerir a origem da conversão. */
+  nameOf: (ticker: string) => string | null;
+  subTypeOf: (ticker: string) => string | null;
   conversionAnswer: (id: string, ticker: string, date: Date) => string | null;
   acquisitionPrice: (
     id: string,
@@ -224,20 +230,31 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
     }
     if (sameQty(state(ticker).quantity, quantity)) continue; // atualização de saldo
 
-    // Conversão candidata (§5.4).
+    // Conversão candidata (§5.4; spec 2026-11-27-incorporacao-sem-resgate): todo FII com posição,
+    // sem lançamento depois e sem o saldo confirmado pela B3 no mesmo dia. O Resgate e o "fora do
+    // catálogo" só pesam na sugestão: a incorporação do SNCI11 no SNME11 não teve nenhum dos dois.
     const id = convId(ticker, date, quantity);
-    const candidates = [...states.entries()]
-      .filter(([other, current]) => {
-        if (other === ticker || current.quantity <= EPSILON || !context.isFii(other)) return false;
-        if ((context.lastActivity.get(other) ?? 0) > date.getTime()) return false;
-        const redeemed = (context.redemptions.get(other) ?? []).some(
-          (when) => Math.abs(when - date.getTime()) <= REDEMPTION_WINDOW,
-        );
-        return context.outOfCatalog(other) || redeemed;
-      })
-      .sort(([, a], [, b]) => Math.abs(a.quantity - quantity) - Math.abs(b.quantity - quantity))
-      .map(([other]) => other);
-    const suggestion = candidates[0] ?? null;
+    const { candidates, suggestion } = rankConversionSources(
+      { quantity, name: context.nameOf(ticker), subType: context.subTypeOf(ticker) },
+      [...states.entries()]
+        .filter(([other, current]) => {
+          if (other === ticker || current.quantity <= EPSILON || !context.isFii(other))
+            return false;
+          if ((context.lastActivity.get(other) ?? 0) > date.getTime()) return false;
+          return !context.updatedOn.has(`${other}:${isoDay(date)}`);
+        })
+        .map(([other, current]) => ({
+          ticker: other,
+          quantity: current.quantity,
+          strong:
+            context.outOfCatalog(other) ||
+            (context.redemptions.get(other) ?? []).some(
+              (when) => Math.abs(when - date.getTime()) <= REDEMPTION_WINDOW,
+            ),
+          name: context.nameOf(other),
+          subType: context.subTypeOf(other),
+        })),
+    );
     const answer = context.conversionAnswer(id, ticker, date);
     conversions.push({ id, ticker, date, quantity, answer, suggestion, candidates });
     const source = answer ?? suggestion;
@@ -785,6 +802,11 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
         break;
     }
   }
+  // Nome de cada produto, de qualquer linha do extrato (o Rendimento do SNCI11 traz o dele).
+  const productNames = new Map<string, string>();
+  for (const row of movimentacao.rows) {
+    if (row.name && !productNames.has(row.code)) productNames.set(row.code, row.name);
+  }
   // Tudo o que aparece nos extratos e o app não acompanha entra na lista de ignorados da prévia.
   for (const row of movimentacao.rows) classificationOf(row.code);
   for (const trade of negociacao.trades) classificationOf(trade.ticker);
@@ -889,6 +911,9 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
     fractions,
     outOfCatalog,
     isFii: (ticker) => classOf(ticker) === "FII",
+    updatedOn: new Set(updates.map((update) => `${update.ticker}:${isoDay(update.date)}`)),
+    nameOf: (ticker) => productNames.get(ticker) ?? null,
+    subTypeOf: (ticker) => assetTypes.get(ticker)?.subType ?? null,
     conversionAnswer: (id, ticker, date) =>
       answers.conversions?.[id] ?? previousConversion.get(`${ticker}:${isoDay(date)}`) ?? null,
     acquisitionPrice,
