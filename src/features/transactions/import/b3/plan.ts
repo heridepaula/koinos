@@ -92,7 +92,11 @@ type ConversionDecision = {
   answer: string | null;
   suggestion: string | null;
   candidates: string[];
+  value: ConversionValue | null;
 };
+
+/** Valores do fato relevante: alienação por cota da origem e custo por cota do destino. */
+type ConversionValue = { salePrice: number; costPrice: number };
 
 type SimContext = {
   receipts: { family: string; quantity: number; date: Date; converted: boolean }[];
@@ -108,6 +112,7 @@ type SimContext = {
   nameOf: (ticker: string) => string | null;
   subTypeOf: (ticker: string) => string | null;
   conversionAnswer: (id: string, ticker: string, date: Date) => string | null;
+  conversionValue: (id: string, ticker: string, date: Date) => ConversionValue | null;
   acquisitionPrice: (
     id: string,
     ticker: string,
@@ -137,6 +142,8 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
   const acquisitions: PendingItem[] = [];
   const problems = new Map<string, string[]>();
   const receipts = context.receipts.map((receipt) => ({ ...receipt }));
+  /** `TICKER:aaaa-mm-dd` das origens de conversão já lançadas. */
+  const convertedOut = new Set<string>();
 
   const state = (ticker: string) => {
     let current = states.get(ticker);
@@ -230,9 +237,12 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
     }
     if (sameQty(state(ticker).quantity, quantity)) continue; // atualização de saldo
 
-    // Conversão candidata (§5.4; spec 2026-11-27-incorporacao-sem-resgate): todo FII com posição,
-    // sem lançamento depois e sem o saldo confirmado pela B3 no mesmo dia. O Resgate e o "fora do
-    // catálogo" só pesam na sugestão: a incorporação do SNCI11 no SNME11 não teve nenhum dos dois.
+    // A origem de uma conversão já feita no dia: a "Atualização" dela não é outra conversão.
+    if (convertedOut.has(`${ticker}:${isoDay(date)}`)) continue;
+
+    // Conversão candidata (§5.4; spec 2026-11-27-incorporacao-sem-resgate): todo FII com posição e
+    // sem lançamento depois. A "Atualização" do próprio FII no mesmo dia é o sinal mais forte (o
+    // SNFF11 no SNME11); o Resgate e o "fora do catálogo" vêm depois, e por fim o nome do gestor.
     const id = convId(ticker, date, quantity);
     const { candidates, suggestion } = rankConversionSources(
       { quantity, name: context.nameOf(ticker), subType: context.subTypeOf(ticker) },
@@ -240,12 +250,12 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
         .filter(([other, current]) => {
           if (other === ticker || current.quantity <= EPSILON || !context.isFii(other))
             return false;
-          if ((context.lastActivity.get(other) ?? 0) > date.getTime()) return false;
-          return !context.updatedOn.has(`${other}:${isoDay(date)}`);
+          return (context.lastActivity.get(other) ?? 0) <= date.getTime();
         })
         .map(([other, current]) => ({
           ticker: other,
           quantity: current.quantity,
+          sameDay: context.updatedOn.has(`${other}:${isoDay(date)}`),
           strong:
             context.outOfCatalog(other) ||
             (context.redemptions.get(other) ?? []).some(
@@ -256,7 +266,8 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
         })),
     );
     const answer = context.conversionAnswer(id, ticker, date);
-    conversions.push({ id, ticker, date, quantity, answer, suggestion, candidates });
+    const value = context.conversionValue(id, ticker, date);
+    conversions.push({ id, ticker, date, quantity, answer, suggestion, candidates, value });
     const source = answer ?? suggestion;
 
     if (source && source !== "NONE") {
@@ -275,19 +286,23 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
         .reduce((sum, fraction) => sum + fraction.quantity, 0);
       const toQuantity = quantity + fractions;
       const fromQuantity = from.quantity;
-      const cost = from.cost;
+      // Sem valor, o custo da origem passa inteiro ao destino (sem resultado). Com o valor do fato
+      // relevante, a origem sai por ele (resultado realizado) e o destino entra pelo custo dado.
+      const proceeds = value ? fromQuantity * value.salePrice : from.cost;
+      const cost = value ? toQuantity * value.costPrice : from.cost;
+      const valued = value ? " · valor do fato relevante" : "";
       emitted.push(
         {
           ticker: source,
           type: "SELL",
           quantity: fromQuantity,
-          unitPrice: cost / fromQuantity,
+          unitPrice: proceeds / fromQuantity,
           fees: 0,
           date,
           kind: "INCORPORACAO",
-          priceSource: null,
+          priceSource: value ? "USUARIO" : null,
           relatedTicker: ticker,
-          notes: `Incorporação → ${ticker}`,
+          notes: `Incorporação → ${ticker}${valued}`,
         },
         {
           ticker,
@@ -297,13 +312,14 @@ function simulate(events: readonly SimEvent[], context: SimContext): SimResult {
           fees: 0,
           date,
           kind: "INCORPORACAO",
-          priceSource: null,
+          priceSource: value ? "USUARIO" : null,
           relatedTicker: source,
-          notes: `Incorporação ← ${source} (${qtyKey(fromQuantity)} cotas)`,
+          notes: `Incorporação ← ${source} (${qtyKey(fromQuantity)} cotas)${valued}`,
         },
       );
       links.push([source, ticker]);
-      sell(source, fromQuantity, cost, date);
+      convertedOut.add(`${source}:${isoDay(date)}`);
+      sell(source, fromQuantity, proceeds, date);
       buy(ticker, toQuantity, cost, date);
       continue;
     }
@@ -429,6 +445,7 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
   // que veio da planilha num envio anterior também vale: a página não recebe mais a planilha.
   const previousSubscription = new Map<string, { price: number; source: PriceSource }>();
   const previousConversion = new Map<string, string>();
+  const previousValue = new Map<string, Partial<ConversionValue>>();
   const previousBonus = new Map<string, { price: number; source: PriceSource }>();
   for (const entry of existing) {
     if (entry.source !== "B3" || !inPeriod(entry.date)) continue;
@@ -445,6 +462,20 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
     }
     if (entry.kind === "INCORPORACAO" && entry.type === "BUY" && entry.relatedTicker) {
       previousConversion.set(`${entry.ticker}:${isoDay(entry.date)}`, entry.relatedTicker);
+    }
+    // Incorporação com o valor do fato relevante: o par guarda os dois preços.
+    if (entry.kind === "INCORPORACAO" && entry.priceSource === "USUARIO" && entry.relatedTicker) {
+      const key =
+        entry.type === "BUY"
+          ? `${entry.ticker}:${isoDay(entry.date)}`
+          : `${entry.relatedTicker}:${isoDay(entry.date)}`;
+      const current = previousValue.get(key) ?? {};
+      previousValue.set(
+        key,
+        entry.type === "BUY"
+          ? { ...current, costPrice: entry.unitPrice }
+          : { ...current, salePrice: entry.unitPrice },
+      );
     }
     // O lançamento da linha de bonificação tem a data do evento; o das ações que voltaram do
     // aluguel tem a da volta e só repete o mesmo custo.
@@ -767,12 +798,21 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
       case "Resgate": {
         if (!FII_CODE.test(row.code) || !managed(row.code) || quantity <= 0) break;
         redemptions.set(row.code, [...(redemptions.get(row.code) ?? []), row.date.getTime()]);
-        const withConversion = conversionCredits.some(
-          (credit) =>
-            credit.code !== row.code &&
-            !hasReceipt(credit) &&
-            Math.abs(credit.date.getTime() - row.date.getTime()) <= REDEMPTION_WINDOW,
-        );
+        const near = (date: Date) =>
+          Math.abs(date.getTime() - row.date.getTime()) <= REDEMPTION_WINDOW;
+        // A incorporação pode estar no extrato ou já gravada de um envio anterior: o SNFF11 saiu
+        // em 23/11/2026 e o dinheiro da Amortização de Caixa só chegou em 27/11.
+        const withConversion =
+          conversionCredits.some(
+            (credit) => credit.code !== row.code && !hasReceipt(credit) && near(credit.date),
+          ) ||
+          existing.some(
+            (entry) =>
+              entry.ticker === row.code &&
+              entry.kind === "INCORPORACAO" &&
+              entry.type === "SELL" &&
+              near(entry.date),
+          );
         if (withConversion) {
           if (row.value) {
             warnings.push(
@@ -802,7 +842,7 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
         break;
     }
   }
-  // Nome de cada produto, de qualquer linha do extrato (o Rendimento do SNCI11 traz o dele).
+  // Nome de cada produto, de qualquer linha do extrato (o Rendimento traz o do fundo, mesmo sem outra linha).
   const productNames = new Map<string, string>();
   for (const row of movimentacao.rows) {
     if (row.name && !productNames.has(row.code)) productNames.set(row.code, row.name);
@@ -916,6 +956,19 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
     subTypeOf: (ticker) => assetTypes.get(ticker)?.subType ?? null,
     conversionAnswer: (id, ticker, date) =>
       answers.conversions?.[id] ?? previousConversion.get(`${ticker}:${isoDay(date)}`) ?? null,
+    conversionValue: (id, ticker, date) => {
+      // Respondidos agora valem os dois juntos; senão, os do par já gravado.
+      const rest = id.slice("conv:".length);
+      const salePrice = answers.prices?.[`incv:${rest}`];
+      const costPrice = answers.prices?.[`incc:${rest}`];
+      if (salePrice !== undefined && salePrice > 0 && costPrice !== undefined && costPrice > 0) {
+        return { salePrice, costPrice };
+      }
+      const stored = previousValue.get(`${ticker}:${isoDay(date)}`);
+      return stored?.salePrice && stored.costPrice
+        ? { salePrice: stored.salePrice, costPrice: stored.costPrice }
+        : null;
+    },
     acquisitionPrice,
   };
 
@@ -1025,6 +1078,8 @@ export function planB3Import(input: PlanInput): B3ImportPlan {
     source: decision.answer,
     suggestion: decision.suggestion,
     candidates: decision.candidates,
+    salePrice: decision.value?.salePrice ?? null,
+    costPrice: decision.value?.costPrice ?? null,
   }));
   const pending = [
     ...subscriptionPending,

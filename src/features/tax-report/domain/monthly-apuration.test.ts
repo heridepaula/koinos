@@ -88,9 +88,28 @@ describe("apureMonthly", () => {
   });
 
   it("ignora incorporação e ticker sem classe", () => {
-    const inc = { ...sale("AAAA11", "2025-03-10", 10, 15, 100), kind: "INCORPORACAO" as const };
+    // A perna de saída sai pelo preço médio: só transfere o custo ao destino.
+    const inc = { ...sale("AAAA11", "2025-03-10", 10, 15, 150), kind: "INCORPORACAO" as const };
     const r = run([inc, sale("NADA0", "2025-03-10", 10, 15, 100)]);
     expect(r.months).toEqual([]);
+  });
+
+  it("incorporação com valor de alienação (SNFF11 → SNME11): o prejuízo entra no mês", () => {
+    const inc = {
+      ...sale("SNFF11", "2026-11-23", 2000, 75.04793638, 160_000),
+      kind: "INCORPORACAO" as const,
+    };
+    const r = run([inc]).months;
+    expect(r).toEqual([]); // fora de throughMonth (2025-12)
+    const nov = apureMonthly({
+      sales: [inc],
+      unitPriceOf: () => inc.unitPrice,
+      classOf: () => "FII",
+      openingLoss: { FII: 0, ACAO: 0 },
+      throughMonth: "2026-12",
+    });
+    expect(nov.months[0]).toMatchObject({ month: "2026-11", result: -9904.13, tax: 0 });
+    expect(nov.closingLoss.FII).toBe(9904.13);
   });
 
   it("DARF abaixo de R$ 10 acumula para o mês seguinte", () => {

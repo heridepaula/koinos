@@ -110,3 +110,12 @@ export function computePositions(entries: readonly LedgerEntry[]): Position[] {
 export function findOversells(entries: readonly LedgerEntry[]): Oversell[] {
   return replayLedger(entries).oversells;
 }
+
+/**
+ * A saída conta como venda (resultado, IR, Encerradas)? A perna de saída de uma incorporação só
+ * transfere o custo ao destino, pelo preço médio, e não conta. Quando o fato relevante dá um valor
+ * de alienação (o SNFF11 no SNME11, 2026-11-27), ela sai por esse valor, tem resultado e conta.
+ */
+export function countsAsSale(sale: Pick<RealizedSale, "kind" | "proceeds" | "cost">): boolean {
+  return sale.kind !== "INCORPORACAO" || Math.abs(sale.proceeds - sale.cost) >= 0.005;
+}

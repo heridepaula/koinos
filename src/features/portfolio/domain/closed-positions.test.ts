@@ -52,6 +52,34 @@ describe("closedPositions: IR dos FIIs", () => {
   });
 });
 
+describe("closedPositions: incorporação", () => {
+  const pair = (salePrice: number, costPrice: number, priceSource: "USUARIO" | null) => [
+    entry("SNFF11", "BUY", 2000, 80, "2025-01-05"),
+    {
+      ...entry("SNFF11", "SELL", 2000, salePrice, "2026-11-23", "INCORPORACAO"),
+      priceSource,
+      relatedTicker: "SNME11",
+    },
+    {
+      ...entry("SNME11", "BUY", 16005.4, costPrice, "2026-11-23", "INCORPORACAO"),
+      priceSource,
+      relatedTicker: "SNFF11",
+    },
+  ];
+
+  it("pelo preço médio só transfere o custo: sem venda nem resultado", () => {
+    const row = rowOf(pair(80, 160_000 / 16005.4, null), "SNFF11");
+    expect(row).toMatchObject({ sales: 0, realizedPnL: 0, incorporatedInto: "SNME11" });
+  });
+
+  it("com o valor do fato relevante (SNFF11 → SNME11), a saída é venda com prejuízo", () => {
+    const row = rowOf(pair(75.04793638, 9, "USUARIO"), "SNFF11");
+    expect(row).toMatchObject({ sales: 1, incorporatedInto: "SNME11", estimatedTax: 0 });
+    expect(row!.realizedPnL).toBeCloseTo(-9904.12724, 4);
+    expect(row!.proceeds).toBeCloseTo(150_095.87276, 4);
+  });
+});
+
 describe("closedPositions: IR das ações", () => {
   it("mês com R$ 20.000,00 vendidos é isento", () => {
     const row = rowOf(

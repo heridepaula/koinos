@@ -100,7 +100,10 @@ export type PlannedTransaction = {
 };
 
 export type B3ImportAnswers = {
-  /** Preço por pendência (`sub:…`, `prev:…` e o custo da bonificação, `bon:…`, que aceita 0). */
+  /**
+   * Preço por pendência (`sub:…`, `prev:…`, o custo da bonificação, `bon:…`, que aceita 0, e os
+   * valores de uma incorporação, `incv:…` e `incc:…`, com o resto do id da conversão).
+   */
   prices?: Readonly<Record<string, number>>;
   /** Pendências cujo preço é uma estimativa (carga feita pelo script). */
   estimated?: readonly string[];
@@ -151,6 +154,13 @@ export type PendingItem =
       source: string | null;
       suggestion: string | null;
       candidates: string[];
+      /**
+       * Valor de alienação por cota da origem e custo por cota do destino, do fato relevante
+       * (`incv:…` e `incc:…`, opcionais e sempre juntos). Com eles, a saída da origem realiza o
+       * resultado; sem eles, o custo da origem passa inteiro ao destino. null sem resposta.
+       */
+      salePrice: number | null;
+      costPrice: number | null;
     };
 
 export type TickerStatus = "OK" | "PENDENTE" | "FORA";

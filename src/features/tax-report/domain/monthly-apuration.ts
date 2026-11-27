@@ -3,7 +3,7 @@ import {
   STOCK_CAPITAL_GAINS_RATE,
   STOCK_EXEMPTION_LIMIT,
 } from "@/features/portfolio";
-import type { RealizedSale } from "@/features/transactions";
+import { countsAsSale, type RealizedSale } from "@/features/transactions";
 import { monthKeyOfTradeDate } from "@/shared/lib/time";
 import { round2 } from "./format";
 import type { ApurationMonth, DarfMonth, FiscalClass } from "./types";
@@ -34,7 +34,7 @@ export function apureMonthly(input: {
   const monthSet = new Set<string>();
 
   for (const s of sales) {
-    if (s.kind === "INCORPORACAO") continue;
+    if (!countsAsSale(s)) continue;
     const assetClass = classOf(s.ticker);
     if (!assetClass) continue;
     const month = monthKeyOfTradeDate(s.date);

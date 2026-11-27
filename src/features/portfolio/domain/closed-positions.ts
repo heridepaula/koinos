@@ -1,5 +1,6 @@
 import { assetClassOf, type AssetClass } from "@/features/market-data";
 import {
+  countsAsSale,
   replayLedger,
   type LedgerEntry,
   type PriceSource,
@@ -43,7 +44,8 @@ export function estimateCapitalGainsTax(realizedPnL: number): number {
 
 /**
  * Vendido em ações em cada mês (AAAA-MM): quantidade × preço de todas as vendas de ações, de
- * posições abertas ou encerradas, sem as taxas. A perna de saída da incorporação não conta.
+ * posições abertas ou encerradas, sem as taxas. A perna de saída da incorporação só conta com
+ * valor de alienação (`countsAsSale`).
  */
 export function stockSalesByMonth(
   sales: readonly RealizedSale[],
@@ -52,7 +54,7 @@ export function stockSalesByMonth(
 ): Map<string, number> {
   const totals = new Map<string, number>();
   for (const sale of sales) {
-    if (sale.kind === "INCORPORACAO" || !isStock(sale.ticker)) continue;
+    if (!countsAsSale(sale) || !isStock(sale.ticker)) continue;
     const month = monthKeyOfTradeDate(sale.date);
     totals.set(month, (totals.get(month) ?? 0) + sale.quantity * unitPriceOf(sale.entryId));
   }
@@ -91,9 +93,10 @@ export function estimateStockTax(
 /**
  * As posições zeradas hoje, da encerrada mais recente para a mais antiga. Cada uma soma as vendas
  * de verdade (negócios e leilões de fração) de todos os ciclos, pelo preço médio vigente em cada
- * venda (`replayLedger`). A perna de saída de uma incorporação não é venda: o custo segue para o
- * FII de destino, sem resultado nem IR. O IR é estimado por posição, sem compensar prejuízos, com
- * a regra da classe (spec ações etapa 1, §8). Sem classe no mapa, ela sai pelo código.
+ * venda (`replayLedger`). A perna de saída de uma incorporação não é venda (o custo segue para o
+ * FII de destino, sem resultado nem IR), salvo com o valor de alienação do fato relevante
+ * (`countsAsSale`). O IR é estimado por posição, sem compensar prejuízos, com a regra da classe
+ * (spec ações etapa 1, §8). Sem classe no mapa, ela sai pelo código.
  */
 export function closedPositions(
   transactions: readonly ClosedLedgerEntry[],
@@ -114,7 +117,7 @@ export function closedPositions(
     .filter((position) => position.quantity === 0)
     .map((position) => {
       const exits = sales.filter((sale) => sale.ticker === position.ticker);
-      const sold = exits.filter((sale) => sale.kind !== "INCORPORACAO");
+      const sold = exits.filter(countsAsSale);
       const costBasis = sold.reduce((sum, sale) => sum + sale.cost, 0);
       const proceeds = sold.reduce((sum, sale) => sum + sale.proceeds, 0);
       // Sem a sobra de ponto flutuante (o −0,00% de um resultado zerado).
@@ -159,7 +162,11 @@ function estimatedTickers(transactions: readonly ClosedLedgerEntry[]): Set<strin
       .map((entry) => entry.ticker),
   );
   const incorporations = transactions.filter(
-    (entry) => entry.type === "BUY" && entry.kind === "INCORPORACAO" && entry.relatedTicker,
+    (entry) =>
+      entry.type === "BUY" &&
+      entry.kind === "INCORPORACAO" &&
+      entry.relatedTicker &&
+      !entry.priceSource, // com valor do fato relevante, o destino tem custo próprio
   );
   // Repete até não mudar mais, para as cadeias (A → B → C).
   let grew = true;

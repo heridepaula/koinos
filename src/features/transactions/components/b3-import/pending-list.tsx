@@ -70,6 +70,89 @@ function Question({
   );
 }
 
+/** Campo de preço em R$, com o texto do jeito que foi digitado. */
+function PriceField({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  disabled: boolean;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground dark:text-foreground/70">
+        R$
+      </span>
+      <Input
+        aria-label={label}
+        inputMode="decimal"
+        className="w-36 pl-9 tabular-nums"
+        disabled={disabled}
+        placeholder="0,00"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Valores do fato relevante de uma incorporação (opcionais, os dois juntos): com eles, a origem sai
+ * pelo valor de alienação e realiza o resultado, e o destino entra pelo custo informado.
+ */
+function ConversionValues({
+  item,
+  source,
+  draft,
+  disabled,
+  onChange,
+}: {
+  item: Extract<Pending, { type: "CONVERSAO" }>;
+  source: string;
+  draft: AnswersDraft;
+  disabled: boolean;
+  onChange: (draft: AnswersDraft) => void;
+}) {
+  const rest = item.id.slice("conv:".length);
+  const field = (prefix: "incv" | "incc", stored: number | null) => {
+    const id = `${prefix}:${rest}`;
+    return {
+      value: draft.prices[id] ?? (stored !== null ? numberToInput(stored) : ""),
+      onChange: (text: string) => onChange({ ...draft, prices: { ...draft.prices, [id]: text } }),
+    };
+  };
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm text-muted-foreground">
+        A incorporação realizou resultado? Preencha os dois valores do fato relevante; vazios, o
+        custo de {source} passa inteiro para {item.ticker}.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <label className="flex items-center gap-2 text-sm">
+          Valor por cota de {source}
+          <PriceField
+            label={`Valor de alienação por cota de ${source}`}
+            disabled={disabled}
+            {...field("incv", item.salePrice)}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          Custo por cota de {item.ticker}
+          <PriceField
+            label={`Custo por cota de ${item.ticker}`}
+            disabled={disabled}
+            {...field("incc", item.costPrice)}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 /** Pendências da prévia: o que a B3 não informa e só o usuário sabe. */
 export function PendingList({
   preview,
@@ -100,6 +183,10 @@ export function PendingList({
         const out = excluded.has(item.ticker);
         const stored =
           item.type !== "CONVERSAO" && item.price !== null && draft.prices[item.id] === undefined;
+        const source =
+          item.type === "CONVERSAO"
+            ? (draft.conversions[item.id] ?? item.source ?? item.suggestion)
+            : null;
         return (
           <li
             key={item.id}
@@ -134,32 +221,20 @@ export function PendingList({
                   <option value="NONE">Não é conversão</option>
                 </NativeSelect>
               ) : (
-                <div className="relative">
-                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground dark:text-foreground/70">
-                    R$
-                  </span>
-                  <Input
-                    aria-label={
-                      item.type === "CUSTO_BONIFICACAO"
-                        ? `Custo por ação da bonificação de ${item.ticker}`
-                        : `Preço de ${item.ticker}`
-                    }
-                    inputMode="decimal"
-                    className="w-36 pl-9 tabular-nums"
-                    disabled={out}
-                    placeholder="0,00"
-                    value={
-                      draft.prices[item.id] ??
-                      (item.price !== null ? numberToInput(item.price) : "")
-                    }
-                    onChange={(event) =>
-                      onChange({
-                        ...draft,
-                        prices: { ...draft.prices, [item.id]: event.target.value },
-                      })
-                    }
-                  />
-                </div>
+                <PriceField
+                  label={
+                    item.type === "CUSTO_BONIFICACAO"
+                      ? `Custo por ação da bonificação de ${item.ticker}`
+                      : `Preço de ${item.ticker}`
+                  }
+                  disabled={out}
+                  value={
+                    draft.prices[item.id] ?? (item.price !== null ? numberToInput(item.price) : "")
+                  }
+                  onChange={(text) =>
+                    onChange({ ...draft, prices: { ...draft.prices, [item.id]: text } })
+                  }
+                />
               )}
               {stored ? (
                 <Badge variant="outline">
@@ -177,6 +252,15 @@ export function PendingList({
                 Deixar {item.ticker} de fora
               </label>
             </div>
+            {item.type === "CONVERSAO" && source && source !== "NONE" ? (
+              <ConversionValues
+                item={item}
+                source={source}
+                draft={draft}
+                disabled={out}
+                onChange={onChange}
+              />
+            ) : null}
           </li>
         );
       })}

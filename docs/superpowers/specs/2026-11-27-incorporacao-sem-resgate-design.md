@@ -1,73 +1,100 @@
-# Incorporação sem Resgate (SNCI11 → SNME11)
+# Incorporação sem Resgate (SNFF11 → SNME11)
 
-- **Data:** 2026-11-27
+- **Data:** 2026-11-27, corrigida no mesmo dia: a origem é o SNFF11, não o SNCI11.
 - **Status:** implementado
-- **Muda:** a origem das conversões da spec `2026-10-18-importacao-b3-design.md`, §5.4. O resto da §5.4 (quantidade de destino, lançamentos, grupo, confirmação) não muda.
+- **Muda:** a origem das conversões da spec `2026-10-18-importacao-b3-design.md`, §5.4, e o valor da conversão: a origem pode sair pelo valor de alienação do fato relevante, com resultado. O resto da §5.4 (quantidade de destino, grupo, confirmação) não muda.
 
 ## 1. O problema
 
-O SNCI11 foi incorporado no SNME11. O dono enviou os três extratos, e a posição não mudou.
+O SNFF11 foi incorporado no SNME11. O dono enviou os três extratos, e a posição não mudou.
 
-No extrato de Movimentação de 27/11/2026, a B3 só creditou as cotas novas:
+No extrato de Movimentação de 27/11/2026, as duas únicas "Atualização" são estas:
 
 | Data | Movimentação | Ativo | Quantidade |
 | --- | --- | --- | --- |
-| 23/11/2026 | Crédito "Atualização" | SNME11 | 16.005,4 |
 | 23/11/2026 | Crédito "Atualização" | SNFF11 | 2.000 (igual à posição) |
-| 25/11/2026 | Rendimento | SNCI11 | 1.000 (sobre a posição antiga) |
+| 23/11/2026 | Crédito "Atualização" | SNME11 | 16.005,4 |
 
-Não houve nenhuma linha de saída do SNCI11: nem Resgate nem débito.
+Não houve Resgate. A regra antiga só aceitava como origem um FII fora do catálogo ou com Resgate em até 30 dias, e a lista de origens veio vazia.
 
-O plano reconheceu a conversão candidata (`conv:SNME11:2026-11-23:16005.4`), mas com `candidates: []`. A regra antiga só aceitava como origem um FII **fora do catálogo** ou com **Resgate em até 30 dias**. O SNCI11 ainda está no catálogo da brapi e não teve Resgate. A prévia só oferecia "Não é conversão" e "deixar de fora", e não havia como escolher o SNCI11.
+A primeira versão desta spec tomou a "Atualização" do SNFF11 como "saldo confirmado", tirou o SNFF11 da lista e sugeriu o SNCI11 (mesmo gestor). Estava errado: o SNCI11 continua existindo (pagou Rendimento em 25/11), e a "Atualização" do SNFF11 no mesmo dia era justamente o sinal da origem.
 
-Os dois casos antigos tinham um desses sinais: o MALL11 saiu do catálogo e o IRDM11 teve Resgate.
+## 2. O fato relevante (fonte)
 
-## 2. A regra nova
+O fato relevante do SNFF11 foi publicado pela BTG Pactual (administradora) e pela Suno (gestora) em 26/11/2026, no fnet da B3 (`exibirDocumento?id=1393295`). Ele traz:
 
-### 2.1 Candidatos
+- o fator de proporção: 8,002697583839369 SNME11 por SNFF11 (2.000 × 8,0027 = 16.005,4, o crédito da B3). As cotas foram entregues em 24/11/2026;
+- a **Amortização de Caixa**: R$ 3,023658126 por cota, paga em 27/11/2026, líquida do IR que a administradora retém sobre o ganho de cada cotista (pelo custo médio dele, compensando prejuízos em FIIs da mesma administração);
+- a **Amortização em Cotas**: R$ 72,024278254 por cota (8,0027 × R$ 9,00, a cotação do SNME11 no fechamento de 18/11/2026);
+- o **valor total por cota**, considerado para o IR: R$ 75,04793638;
+- o **custo médio de aquisição** do SNME11 recebido: R$ 9,00 por cota.
 
-Na data da "Atualização" sem recibo, é candidato à origem **todo FII** que:
+Ou seja, para a Receita a incorporação é uma alienação. Quem tinha preço médio acima de R$ 75,05 teve prejuízo, que compensa ganhos futuros em FIIs.
 
-- tem posição em aberto;
-- não tem lançamento depois dessa data;
-- não teve o próprio saldo confirmado pela B3 no mesmo dia, isto é, não tem uma "Atualização" de crédito nessa data. A B3 credita o saldo dos FIIs que continuam existindo, como o SNFF11 em 23/11. Quem foi incorporado não recebe essa linha.
+## 3. A regra nova
 
-O Resgate e o "fora do catálogo" deixam de ser exigência e passam a só pesar na sugestão.
+### 3.1 Candidatos
 
-### 2.2 Sugestão
+Na data da "Atualização" sem recibo, é candidato à origem todo FII que tem posição em aberto e não tem lançamento depois dessa data. A "Atualização" do próprio candidato no mesmo dia deixou de excluí-lo.
 
-A ordem é implementada por `rankConversionSources` (`transactions/import/b3/conversion.ts`, puro).
+### 3.2 Sugestão
 
-1. **Sinal forte.** Fora do catálogo, ou Resgate em até 30 dias. A regra de antes continua valendo: os fortes vêm primeiro, pela quantidade mais próxima, e o primeiro é a sugestão.
-2. **Sem sinal forte**, os candidatos são ordenados por estes critérios:
-   - as palavras do nome do produto em comum com o destino (`productNameScore`), sem acento, sem caixa e sem as palavras de todo fundo (FII, FDO, FUNDO, INV, IMOB, FIAGRO, DE…). Na prática, sobra o gestor: "SUNO RECEBÍVEIS…" e "SUNO MULTIESTRATÉGIA…" têm SUNO em comum;
-   - o mesmo subtipo no catálogo (`fii`, `fi-agro`);
-   - a quantidade mais próxima, só para ordenar. Numa incorporação a proporção não é 1:1 (1.000 → 16.005,4), então a quantidade não decide.
+A ordem é implementada por `rankConversionSources` (`transactions/import/b3/conversion.ts`, puro), em três faixas:
 
-   Só há sugestão quando o primeiro tem pelo menos uma palavra do nome em comum com o destino e vence o segundo no nome ou, empatado no nome, no subtipo. Fora disso não há sugestão, e o dono escolhe na lista.
+1. **"Atualização" do próprio FII no mesmo dia** (`sameDay`). Se ele estiver sozinho na faixa, é a sugestão. Se houver outros, decidem o nome e o subtipo, como na faixa 3.
+2. **Sinal forte:** fora do catálogo, ou Resgate em até 30 dias. É a regra de antes: ordena pela quantidade mais próxima, e o primeiro é a sugestão.
+3. **O resto,** ordenado assim:
+   - pelas palavras do nome do produto em comum com o destino (`productNameScore`), sem acento, sem caixa e sem as palavras de todo fundo; na prática sobra o gestor;
+   - pelo mesmo subtipo no catálogo;
+   - pela quantidade.
 
-O nome do produto vem do extrato de Movimentação. O leitor passou a guardá-lo em `MovementRow.name`, o texto depois do primeiro " - ", e o plano pega o nome de cada código em qualquer linha do extrato (o Rendimento do SNCI11 traz o dele).
+   Só há sugestão se o primeiro tiver alguma palavra do nome em comum e vencer o segundo.
 
-### 2.3 Confirmação
+Um candidato de uma faixa de baixo nunca tira a sugestão do único da faixa de cima. A "Atualização" da origem que cai depois da conversão, no mesmo dia, não vira outra conversão (`convertedOut` na simulação).
 
-Não muda: a prévia sempre pede a confirmação, com a sugestão já marcada. A resposta fica no par de lançamentos `INCORPORACAO`, e os próximos uploads a reaproveitam.
+### 3.3 O valor da conversão
 
-## 3. O caso real, conferido com os extratos de 27/11/2026
+A pendência de conversão ganhou dois campos opcionais, que só valem juntos: o **valor de alienação por cota da origem** (`incv:…`) e o **custo por cota do destino** (`incc:…`). Os dois vêm do fato relevante. A prévia os mostra abaixo da origem escolhida.
 
-- Com o SNME11 no catálogo como `fii`, o SNCI11 vem sugerido. Ele empata no nome com o SNAG11 (também Suno), e o subtipo desempata, porque o SNAG11 é `fi-agro`.
-- Fica fora da lista o SNFF11 (saldo confirmado em 23/11), e também os FIIs com compra em 26/11.
-- Confirmado o SNCI11, o plano lança a venda das 1.000 cotas pelo preço médio e a compra das 16.005,4 cotas de SNME11 pelo mesmo custo total. O grupo SNCI11 + SNME11 fica OK.
-- Com o SNME11 fora do catálogo, o empate com o SNAG11 fica sem sugestão, mas o SNCI11 está na lista.
-- A fração de 0,4 cota deve ir a leilão numa Movimentação futura. A regra de antes já soma um leilão da mesma família em até 60 dias.
+- **Sem os dois valores,** nada muda: a origem sai pelo preço médio, o custo passa inteiro para o destino, e não há resultado.
+- **Com os dois valores:**
+  - a origem sai por quantidade × valor de alienação e realiza o resultado;
+  - o destino entra por quantidade × custo;
+  - os dois lançamentos `INCORPORACAO` ficam com `priceSource: "USUARIO"`, e o próximo envio reaproveita os dois preços do par gravado.
+- **Quem conta como venda:** `countsAsSale` (`transactions/domain/positions.ts`) considera venda a saída de uma incorporação com resultado (|proceeds − custo| ≥ meio centavo). Ela entra nas Encerradas, no IR estimado e na apuração mensal do relatório de IR, onde o prejuízo vai para o saldo a compensar dos FIIs. Uma incorporação pelo preço médio continua de fora.
+- **O preço estimado** não passa da origem para o destino de uma incorporação com valor: o destino tem custo próprio.
+- **A Amortização de Caixa:** os R$ 3,02 por cota já estão no valor de alienação. Quando o dinheiro chegar à Movimentação como Resgate do SNFF11, a linha é troco da incorporação, só um aviso, mesmo num extrato que não traz a conversão: basta o par `INCORPORACAO` gravado em até 30 dias.
 
-## 4. Testes
+## 4. O caso real
 
-- `conversion.test.ts`: o `productNameScore` sem acento e sem as palavras genéricas, o sinal forte com a regra de antes, o caso SNCI11 com o nome e o subtipo, o empate sem sugestão, nenhum nome em comum e a lista vazia.
-- `plan.test.ts`, o primeiro teste do plano: o caso real (os candidatos, a sugestão, a pendência ainda aberta, os lançamentos e o custo depois de confirmada, e o SNME11 fora do catálogo), e os casos antigos MALL11 → PMLL11 e IRDM11 → IRIM11 (com o Resgate como troco e a fração somada).
+- O SNFF11 vem sugerido. O SNCI11 e o SNAG11 (mesmo gestor) seguem na lista, abaixo dele. O XPML11, comprado em 26/11, fica fora.
+- Com a origem confirmada e os valores R$ 75,04793638 e R$ 9,00 preenchidos:
+  - o plano vende 2.000 SNFF11 a R$ 75,04793638 (R$ 150.095,87);
+  - compra 16.005,4 SNME11 a R$ 9,00 (R$ 144.048,60);
+  - o resultado do SNFF11 é 2.000 × (R$ 75,04793638 − preço médio).
+- A fração de 0,4 cota deve ir a leilão numa Movimentação futura, e a regra de antes já a soma ao destino.
 
-## 5. Fora do escopo
+## 5. Testes
 
-- **O período cortado pela Negociação:** o fim do período é a data do último negócio, e uma "Atualização" depois dela é descartada sem aviso. Não afetou este caso (23/11 ficou dentro de 30/10 a 26/11).
-- **Linhas de tipo não reconhecido:** a prévia ainda não as lista, embora a §5.2 da spec original prometa.
-- **"RESGATE RENDA VARIÁVEL" do SNFF11** (R$ 3,02 por cota a receber, no extrato de Eventos): quando chegar à Movimentação como Resgate, a regra atual registra uma venda das 2.000 cotas. Precisa de uma regra própria se for uma amortização e as cotas continuarem na carteira.
-- **Confirmar sem perguntar** quando há um só candidato forte: a spec continua mandando perguntar.
+- `conversion.test.ts`:
+  - o `productNameScore`;
+  - a faixa `sameDay` vindo antes da faixa forte e do nome;
+  - dois candidatos `sameDay`, decididos pelo nome ou sem sugestão;
+  - a faixa de baixo não tirando a sugestão;
+  - a regra de antes e os casos sem sinal.
+- `plan.test.ts`:
+  - o caso real: o SNFF11 sugerido, com a "Atualização" dele depois da conversão;
+  - sem valores: o custo transferido, sem resultado;
+  - com valores: a venda a R$ 75,05, o prejuízo, o SNME11 a R$ 9,00;
+  - o envio seguinte reaproveitando os valores;
+  - o Resgate de 27/11 num extrato sem a conversão;
+  - os casos antigos MALL11 → PMLL11 e IRDM11 → IRIM11.
+- `closed-positions.test.ts`: a incorporação pelo preço médio sem venda; com valor, uma venda com prejuízo.
+- `monthly-apuration.test.ts`: a incorporação pelo preço médio de fora; com valor, o prejuízo entrando no saldo de novembro.
+
+## 6. Fora do escopo
+
+- **O período cortado pela Negociação:** o fim do período é a data do último negócio, e uma "Atualização" depois dela é descartada sem aviso.
+- **Linhas de tipo não reconhecido:** a prévia ainda não as lista. Se a B3 mandar o dinheiro como "Amortização" em vez de "Resgate", a linha é ignorada, o que também está certo neste caso.
+- **O IR retido na fonte pela administradora** sobre um ganho: o app não registra IRRF (passo 2 do relatório de IR).
+- **Confirmar sem perguntar:** a prévia continua pedindo a confirmação.

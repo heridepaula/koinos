@@ -45,7 +45,8 @@ const fiiCode = z.string().regex(/^[A-Z0-9]{4}11$/);
 export const b3AnswersSchema = z.object({
   prices: z
     .record(
-      z.string().regex(/^(sub|prev|bon):[A-Z0-9]{4}\d{1,2}\b/),
+      // `incv:`/`incc:`: valor de alienação e custo da incorporação, do fato relevante.
+      z.string().regex(/^(sub|prev|bon|incv|incc):[A-Z0-9]{4}\d{1,2}\b/),
       z.number().min(0).max(10_000_000),
     )
     .default({}),

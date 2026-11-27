@@ -1,5 +1,11 @@
 // API pública da feature transactions para o cliente (regras puras e schemas).
-export { computePositions, findOversells, replayLedger, sortLedger } from "./domain/positions";
+export {
+  computePositions,
+  countsAsSale,
+  findOversells,
+  replayLedger,
+  sortLedger,
+} from "./domain/positions";
 export { monthlyContributions, type MonthlyContribution } from "./domain/contributions";
 export type {
   DividendEntry,

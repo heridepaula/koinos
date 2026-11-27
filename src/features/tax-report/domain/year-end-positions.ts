@@ -20,7 +20,7 @@ function estimatedTickers(entries: readonly TaxLedgerEntry[]): Set<string> {
     entries.filter((e) => e.type === "BUY" && e.priceSource === "ESTIMADO").map((e) => e.ticker),
   );
   const incorporations = entries.filter(
-    (e) => e.type === "BUY" && e.kind === "INCORPORACAO" && e.relatedTicker,
+    (e) => e.type === "BUY" && e.kind === "INCORPORACAO" && e.relatedTicker && !e.priceSource,
   );
   let grew = true;
   while (grew) {

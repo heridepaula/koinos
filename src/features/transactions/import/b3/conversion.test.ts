@@ -7,6 +7,7 @@ const candidate = (
 ): ConversionCandidate => ({
   ticker,
   quantity: 100,
+  sameDay: false,
   strong: false,
   name: null,
   subType: "fii",
@@ -16,6 +17,7 @@ const candidate = (
 // Nomes como vieram no extrato de Movimentação de 27/11/2026.
 const SNME = "SUNO MULTIESTRATÉGIA FDO DE INV IMOB";
 const SNCI = "SUNO RECEBÍVEIS IMOBILIÁRIOS FDO DE INV IMOB";
+const SNFF = "SUNO FUNDO DE FUNDOS DE INVESTIMENTO IMOBILIÁRIO";
 const SNAG = "SUNO AGRO - FIAGRO-IMOBILIARIO";
 const RECR = "FDO INV IMOB - FII REC RECEBIVEIS IMOBILIARIOS";
 
@@ -43,7 +45,38 @@ describe("rankConversionSources", () => {
     expect(result.suggestion).toBe("MALL11");
   });
 
-  it("SNCI11 → SNME11: o gestor no nome e o mesmo subtipo decidem, a quantidade não", () => {
+  it("SNFF11 → SNME11: a Atualização do próprio FII no mesmo dia vem antes de tudo", () => {
+    const result = rankConversionSources({ quantity: 16005.4, name: SNME, subType: "fii" }, [
+      candidate("SNCI11", { quantity: 1000, name: SNCI }),
+      candidate("MALL11", { quantity: 16000, strong: true }),
+      candidate("SNFF11", { quantity: 2000, name: SNFF, sameDay: true }),
+    ]);
+    expect(result.candidates).toEqual(["SNFF11", "MALL11", "SNCI11"]);
+    expect(result.suggestion).toBe("SNFF11");
+  });
+
+  it("dois com Atualização no mesmo dia: decide o nome; empatados, sem sugestão", () => {
+    const named = rankConversionSources({ quantity: 500, name: SNME, subType: "fii" }, [
+      candidate("RECR11", { name: RECR, sameDay: true }),
+      candidate("SNFF11", { name: SNFF, sameDay: true }),
+    ]);
+    expect(named.suggestion).toBe("SNFF11");
+    const tied = rankConversionSources({ quantity: 500, name: SNME, subType: "fii" }, [
+      candidate("RECR11", { name: RECR, sameDay: true }),
+      candidate("XPML11", { name: null, sameDay: true }),
+    ]);
+    expect(tied.suggestion).toBeNull();
+  });
+
+  it("um da faixa de baixo não tira a sugestão do único da faixa de cima", () => {
+    const result = rankConversionSources({ quantity: 100, name: null, subType: "fii" }, [
+      candidate("AAAA11", { sameDay: true }),
+      candidate("BBBB11", { strong: true }),
+    ]);
+    expect(result.suggestion).toBe("AAAA11");
+  });
+
+  it("sem sinal nenhum: o gestor no nome e o mesmo subtipo decidem, a quantidade não", () => {
     const result = rankConversionSources({ quantity: 16005.4, name: SNME, subType: "fii" }, [
       candidate("RECR11", { quantity: 338, name: RECR }),
       candidate("SNAG11", { quantity: 10000, name: SNAG, subType: "fi-agro" }),

@@ -102,13 +102,17 @@ const conversion = (pending: PendingItem[]) =>
     (item): item is Extract<PendingItem, { type: "CONVERSAO" }> => item.type === "CONVERSAO",
   );
 
-describe("SNCI11 → SNME11 (extrato real de 27/11/2026): sem Resgate e com a origem no catálogo", () => {
-  // A B3 só creditou as cotas novas; o SNFF11 teve o saldo confirmado no mesmo dia.
+describe("SNFF11 → SNME11 (extrato real de 27/11/2026 e fato relevante de 26/11/2026)", () => {
+  // As duas únicas "Atualização" do extrato: o SNFF11 com o saldo antigo e o SNME11 com as novas.
+  // O SNME11 vem antes da origem, para a "Atualização" do SNFF11 cair depois da conversão.
   const rows = [
-    movement("Atualização", "SNFF11", "2026-11-23", { quantity: 2000 }),
     movement("Atualização", "SNME11", "2026-11-23", {
       quantity: 16005.4,
       name: "SUNO MULTIESTRATÉGIA FDO DE INV IMOB",
+    }),
+    movement("Atualização", "SNFF11", "2026-11-23", {
+      quantity: 2000,
+      name: "SUNO FUNDO DE FUNDOS DE INVESTIMENTO IMOBILIÁRIO",
     }),
     movement("Rendimento", "SNCI11", "2026-11-25", {
       quantity: 1000,
@@ -124,49 +128,148 @@ describe("SNCI11 → SNME11 (extrato real de 27/11/2026): sem Resgate e com a or
     }),
   ];
   const trades = [trade("XPML11", "2026-10-30", 10, 90), trade("XPML11", "2026-11-26", 24, 84.92)];
+  // Preço médio fictício do SNFF11 acima do valor de alienação: a incorporação dá prejuízo.
   const existing = [
     held("SNCI11", 1000, 95),
-    held("SNFF11", 2000, 75),
+    held("SNFF11", 2000, 80),
     held("SNAG11", 10000, 9.5),
     held("XPML11", 300, 100),
   ];
   const types = { SNCI11: FII, SNFF11: FII, SNAG11: FIAGRO, SNME11: FII, XPML11: FII };
+  const ID = "conv:SNME11:2026-11-23:16005.4";
+  // Fato relevante: R$ 75,04793638 por cota de SNFF11 (R$ 3,02 em dinheiro + 8,0027 SNME11 a
+  // R$ 9,00) e R$ 9,00 de custo por cota de SNME11.
+  const VALUES = {
+    [`incv:SNME11:2026-11-23:16005.4`]: 75.04793638,
+    [`incc:SNME11:2026-11-23:16005.4`]: 9,
+  };
 
-  it("o SNCI11 é candidato e vem sugerido; o SNFF11 (saldo confirmado) e o XPML11 (compra depois) não", () => {
+  it("o SNFF11 vem sugerido pela Atualização do mesmo dia; o XPML11 (compra depois) fica fora", () => {
     const pending = conversion(plan({ trades, rows, existing, types }).pending)!;
-    expect(pending.id).toBe("conv:SNME11:2026-11-23:16005.4");
-    expect(pending.candidates).toEqual(["SNCI11", "SNAG11"]);
-    expect(pending.suggestion).toBe("SNCI11");
+    expect(pending.id).toBe(ID);
+    expect(pending.candidates).toEqual(["SNFF11", "SNCI11", "SNAG11"]);
+    expect(pending.suggestion).toBe("SNFF11");
     expect(pending.source).toBeNull(); // a prévia ainda pede a confirmação
+    expect(pending.salePrice).toBeNull();
   });
 
-  it("confirmada, o custo do SNCI11 passa inteiro para as 16.005,4 cotas de SNME11", () => {
+  it("sem os valores, o custo do SNFF11 passa inteiro ao SNME11, sem resultado", () => {
     const result = plan({
       trades,
       rows,
       existing,
       types,
-      answers: { conversions: { "conv:SNME11:2026-11-23:16005.4": "SNCI11" } },
+      answers: { conversions: { [ID]: "SNFF11" } },
     });
     const incorporations = result.inserts.filter((entry) => entry.kind === "INCORPORACAO");
     expect(incorporations.map((entry) => [entry.type, entry.ticker, entry.quantity])).toEqual([
-      ["SELL", "SNCI11", 1000],
+      ["SELL", "SNFF11", 2000],
       ["BUY", "SNME11", 16005.4],
     ]);
-    const buy = incorporations[1]!;
-    expect(buy.quantity * buy.unitPrice).toBeCloseTo(95_000, 6);
+    expect(incorporations[1]!.quantity * incorporations[1]!.unitPrice).toBeCloseTo(160_000, 6);
     const byTicker = new Map(result.tickers.map((t) => [t.ticker, t]));
-    expect(byTicker.get("SNCI11")).toMatchObject({ status: "OK", quantity: 0 });
+    expect(byTicker.get("SNFF11")).toMatchObject({ status: "OK", quantity: 0, realizedPnL: 0 });
     expect(byTicker.get("SNME11")).toMatchObject({ status: "OK", quantity: 16005.4 });
-    expect(byTicker.get("SNME11")!.group).toEqual(["SNCI11", "SNME11"]);
+    expect(byTicker.get("SNME11")!.group).toEqual(["SNFF11", "SNME11"]);
+    // A "Atualização" do SNFF11 depois da conversão não vira outra conversão.
+    expect(result.pending.filter((item) => item.type === "CONVERSAO")).toHaveLength(1);
   });
 
-  it("com o SNME11 fora do catálogo, o empate com o SNAG11 não sugere, mas o SNCI11 está na lista", () => {
-    const pending = conversion(
-      plan({ trades, rows, existing, types: { ...types, SNME11: null } }).pending,
-    )!;
-    expect(pending.suggestion).toBeNull();
-    expect(pending.candidates).toContain("SNCI11");
+  it("com os valores do fato relevante, o SNFF11 sai por R$ 75,05 e realiza o prejuízo", () => {
+    const result = plan({
+      trades,
+      rows,
+      existing,
+      types,
+      answers: { conversions: { [ID]: "SNFF11" }, prices: VALUES },
+    });
+    const [sale, buy] = result.inserts.filter((entry) => entry.kind === "INCORPORACAO");
+    expect(sale).toMatchObject({
+      type: "SELL",
+      ticker: "SNFF11",
+      quantity: 2000,
+      unitPrice: 75.04793638,
+      priceSource: "USUARIO",
+      relatedTicker: "SNME11",
+    });
+    expect(buy).toMatchObject({
+      type: "BUY",
+      ticker: "SNME11",
+      quantity: 16005.4,
+      unitPrice: 9,
+      priceSource: "USUARIO",
+      relatedTicker: "SNFF11",
+    });
+    const byTicker = new Map(result.tickers.map((t) => [t.ticker, t]));
+    expect(byTicker.get("SNFF11")!.realizedPnL).toBeCloseTo(2000 * (75.04793638 - 80), 6);
+    expect(byTicker.get("SNME11")).toMatchObject({ quantity: 16005.4, averagePrice: 9 });
+    expect(conversion(result.pending)).toMatchObject({ salePrice: 75.04793638, costPrice: 9 });
+  });
+
+  it("no envio seguinte, o par gravado devolve a origem e os dois valores", () => {
+    const first = plan({
+      trades,
+      rows,
+      existing,
+      types,
+      answers: { conversions: { [ID]: "SNFF11" }, prices: VALUES },
+    });
+    const stored: ExistingTransaction[] = first.inserts
+      .filter((entry) => entry.kind === "INCORPORACAO")
+      .map((entry, index) => ({
+        ...entry,
+        id: `inc${index}`,
+        createdAt: new Date(index),
+        source: "B3",
+      }));
+    const again = plan({ trades, rows, existing: [...existing, ...stored], types });
+    expect(conversion(again.pending)).toMatchObject({
+      source: "SNFF11",
+      salePrice: 75.04793638,
+      costPrice: 9,
+    });
+    const sale = again.inserts.find(
+      (entry) => entry.kind === "INCORPORACAO" && entry.type === "SELL",
+    );
+    expect(sale?.unitPrice).toBe(75.04793638);
+  });
+
+  it("o dinheiro da Amortização de Caixa (27/11) num extrato sem a conversão não vira venda", () => {
+    const first = plan({
+      trades,
+      rows,
+      existing,
+      types,
+      answers: { conversions: { [ID]: "SNFF11" }, prices: VALUES },
+    });
+    const stored: ExistingTransaction[] = first.inserts
+      .filter((entry) => entry.kind === "INCORPORACAO")
+      .map((entry, index) => ({
+        ...entry,
+        id: `inc${index}`,
+        createdAt: new Date(index),
+        source: "B3",
+      }));
+    const later = plan({
+      trades: [trade("XPML11", "2026-11-28", 1, 85)],
+      rows: [
+        movement("Resgate", "SNFF11", "2026-11-27", {
+          credit: false,
+          quantity: 2000,
+          value: 6047.32,
+        }),
+        movement("Rendimento", "XPML11", "2026-12-01", {
+          quantity: 334,
+          unitPrice: 0.92,
+          value: 307.28,
+        }),
+      ],
+      existing: [...existing, ...stored],
+      types,
+    });
+    expect(later.inserts.some((entry) => entry.ticker === "SNFF11")).toBe(false);
+    expect(later.pending.some((item) => item.ticker === "SNFF11")).toBe(false);
+    expect(later.warnings.some((w) => w.includes("SNFF11") && w.includes("troco"))).toBe(true);
   });
 });
 
