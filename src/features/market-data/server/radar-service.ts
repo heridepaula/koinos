@@ -21,6 +21,7 @@ import {
 } from "../domain/asset-thesis";
 import { prioritizeInsights, type InsightCandidate } from "../domain/day-insight";
 import {
+  assetActivity,
   businessKind,
   describeAsset,
   normalizeForDuplicate,
@@ -83,7 +84,8 @@ const empty = (status: RadarSummary["status"]): RadarSummary => ({
 
 /** A entrada pura do Radar a partir do documento do ativo; null para classe desconhecida. */
 export function radarInputOf(
-  doc: RadarSourceDoc & Pick<AssetDoc, "fundType" | "segment" | "paperPct" | "realEstatePct">,
+  doc: RadarSourceDoc &
+    Pick<AssetDoc, "fundType" | "segment" | "paperPct" | "realEstatePct" | "companyActivity">,
   assetClass: "FII" | "ACAO" | null,
   realRate: number | null,
   now: Date,
@@ -140,6 +142,7 @@ export function radarInputOf(
       dividendsKnown: src.dividendsKnown,
       monthChange: src.monthChange,
       yearChange,
+      activity: doc.companyActivity ?? null,
     };
   }
   return null;
@@ -326,6 +329,7 @@ async function run(
         models,
         kind: item.input.kind,
         description: describeAsset(item.input),
+        activity: assetActivity(item.input),
         evidence: item.evidence,
         terms,
         key: item.key,

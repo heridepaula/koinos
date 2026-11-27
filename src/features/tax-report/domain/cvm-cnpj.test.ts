@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bolsaiCnpjFallback,
   decodeCvm,
   fiiCnpjForTicker,
   nameScore,
@@ -195,5 +196,65 @@ describe("resolveCnpjs", () => {
     expect(matched).toEqual([
       { ticker: "XPML11", cnpj: "1", legalName: "XP MALLS FII", source: "CVM_ISIN_NOME" },
     ]);
+  });
+});
+
+describe("bolsaiCnpjFallback", () => {
+  const id = (
+    over: Partial<
+      Parameters<typeof bolsaiCnpjFallback>[1] extends ReadonlyMap<string, infer T> ? T : never
+    > = {},
+  ) => ({
+    cnpjSource: null,
+    companyCnpj: "33000167000101",
+    companyLegalName: "PETROLEO BRASILEIRO S.A. PETROBRAS",
+    ...over,
+  });
+
+  it("usa o CNPJ do perfil, formatado, na ação sem CNPJ ou com o da própria usebolsai", () => {
+    const out = bolsaiCnpjFallback(
+      ["PETR4", "VALE3"],
+      new Map([
+        ["PETR4", id()],
+        [
+          "VALE3",
+          id({
+            cnpjSource: "BOLSAI",
+            companyCnpj: "33.592.510/0001-54",
+            companyLegalName: "VALE S.A.",
+          }),
+        ],
+      ]),
+    );
+    expect(out).toEqual([
+      {
+        ticker: "PETR4",
+        cnpj: "33.000.167/0001-01",
+        legalName: "PETROLEO BRASILEIRO S.A. PETROBRAS",
+      },
+      { ticker: "VALE3", cnpj: "33.592.510/0001-54", legalName: "VALE S.A." },
+    ]);
+  });
+
+  it("nunca no lugar do CNPJ do dono ou da CVM", () => {
+    const out = bolsaiCnpjFallback(
+      ["A", "B"],
+      new Map([
+        ["A", id({ cnpjSource: "MANUAL" })],
+        ["B", id({ cnpjSource: "CVM_FCA" })],
+      ]),
+    );
+    expect(out).toEqual([]);
+  });
+
+  it("sem perfil, sem CNPJ ou com dígito errado, fica para o dono", () => {
+    const out = bolsaiCnpjFallback(
+      ["A", "B", "C"],
+      new Map([
+        ["B", id({ companyCnpj: null })],
+        ["C", id({ companyCnpj: "33.000.167/0001-02" })],
+      ]),
+    );
+    expect(out).toEqual([]);
   });
 });

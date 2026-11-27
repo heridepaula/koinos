@@ -81,7 +81,7 @@ A semana nunca é a única evidência do veredito (ver §4).
 
 O prompt é montado por `buildThesisPrompt(input)` e segue a mesma forma de `buildWeekSummaryPrompt`:
 
-1. **Objeto:** "Explique para um leigo por que o método do investidor coloca (ou não) este ativo na fila de compra, e o que os fundamentos dizem sobre essa escolha." Vai junto a descrição do ativo (`describeAsset`, sem ticker nem nome).
+1. **Objeto:** "Explique para um leigo por que o método do investidor coloca (ou não) este ativo na fila de compra, e o que os fundamentos dizem sobre essa escolha." Vai junto a descrição do ativo (`describeAsset`, sem ticker nem nome). Desde 2026-11-27, numa ação, também a linha "O que a empresa faz, pela descrição pública da CVM (contexto para explicar o negócio, não é evidência)", com `companyActivity`: a primeira frase sem número da descrição do perfil da usebolsai, com o nome da empresa e o ticker trocados por "a empresa", até 220 caracteres (`StockRadarInput.activity`, `assetActivity`). A leitura da semana põe a mesma linha logo depois do "Ativo:". Ela não entra na chave da tese.
 2. **Dados:** o bloco de dados com as evidências numeradas por id, em três seções (Sinais do método, Fundamentos, Semana).
 3. **Lentes da classe:** reaproveita os ids e rótulos de `WEEK_LENSES`, com perguntas novas de tese.
    - FII:

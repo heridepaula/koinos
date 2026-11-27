@@ -94,9 +94,16 @@ export type StockRadarInput = {
   dividendsKnown: boolean;
   monthChange: number | null;
   yearChange: number | null;
+  /** O que a empresa faz (perfil da usebolsai, sem nome nem número), só para o prompt. */
+  activity?: string | null;
 };
 
 export type RadarInput = FiiRadarInput | StockRadarInput;
+
+/** A atividade da empresa para os prompts; null para FII ou sem perfil. */
+export function assetActivity(input: RadarInput): string | null {
+  return input.kind === "ACAO" ? (input.activity ?? null) : null;
+}
 
 const DAY_MS = 86_400_000;
 const HALF_YEAR_MS = 182.5 * DAY_MS;

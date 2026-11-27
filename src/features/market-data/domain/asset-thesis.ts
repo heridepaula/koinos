@@ -340,6 +340,8 @@ const EXAMPLES = [
 export function buildThesisPrompt(input: {
   kind: AssetClass;
   description: string;
+  /** O que a empresa faz (texto público da CVM, sem nome nem número): só contexto, não evidência. */
+  activity?: string | null;
   evidence: readonly ThesisEvidence[];
   /** Os nomes dos termos do glossário oferecidos (`promptTerms` → nome). */
   terms: readonly string[];
@@ -366,6 +368,11 @@ export function buildThesisPrompt(input: {
     .join("\n");
   return [
     `Você é o conselho de investidores do Koinos e explica, para alguém que nunca investiu, ${input.description}.`,
+    ...(input.activity
+      ? [
+          `O que a empresa faz, pela descrição pública da CVM (contexto para explicar o negócio, não é evidência): ${input.activity}.`,
+        ]
+      : []),
     "Objeto: por que o método do investidor põe (ou não) este ativo na fila de compra, e o que os fundamentos dizem sobre essa escolha.",
     "",
     "Exemplo do campo frases (só a forma; os ids e números do exemplo não valem para este ativo):",

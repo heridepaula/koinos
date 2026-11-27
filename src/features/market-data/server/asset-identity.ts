@@ -1,7 +1,12 @@
 import "server-only";
 import mongoose from "mongoose";
 import { connectMongo } from "@/shared/db/mongo";
-import { cvmCnpjWrite, type CvmCnpjUpdate } from "../domain/asset-identity";
+import {
+  cvmCnpjWrite,
+  fallbackCnpjWrite,
+  type CvmCnpjUpdate,
+  type FallbackCnpjUpdate,
+} from "../domain/asset-identity";
 import { AssetModel } from "./models";
 
 /** O que se sabe do emissor do ativo. Mesmo formato de `AssetIdentity` do relatório de IR. */
@@ -9,8 +14,11 @@ export type StoredAssetIdentity = {
   name: string | null;
   legalName: string | null;
   cnpj: string | null;
-  cnpjSource: "CVM_FCA" | "CVM_ISIN" | "CVM_ISIN_NOME" | "MANUAL" | null;
+  cnpjSource: "CVM_FCA" | "CVM_ISIN" | "CVM_ISIN_NOME" | "BOLSAI" | "MANUAL" | null;
   subType: string | null;
+  /** CNPJ e razão social do perfil da usebolsai (ações), a reserva da CVM. */
+  companyCnpj: string | null;
+  companyLegalName: string | null;
 };
 
 export async function readAssetIdentities(
@@ -21,7 +29,15 @@ export async function readAssetIdentities(
   await connectMongo();
   const docs = await AssetModel.find(
     { _id: mongoose.trusted({ $in: unique }) },
-    { name: 1, legalName: 1, cnpj: 1, cnpjSource: 1, subType: 1 },
+    {
+      name: 1,
+      legalName: 1,
+      cnpj: 1,
+      cnpjSource: 1,
+      subType: 1,
+      companyCnpj: 1,
+      companyLegalName: 1,
+    },
   ).lean();
   return new Map(
     docs.map((doc) => [
@@ -32,6 +48,8 @@ export async function readAssetIdentities(
         cnpj: doc.cnpj ?? null,
         cnpjSource: doc.cnpjSource ?? null,
         subType: doc.subType ?? null,
+        companyCnpj: doc.companyCnpj ?? null,
+        companyLegalName: doc.companyLegalName ?? null,
       },
     ]),
   );
@@ -44,6 +62,28 @@ export async function writeCvmCnpjs(updates: readonly CvmCnpjUpdate[], now: Date
   const result = await AssetModel.bulkWrite(
     updates.map((item) => {
       const { filter, update } = cvmCnpjWrite(item, now);
+      return {
+        updateOne: {
+          filter: { _id: filter._id, cnpjSource: mongoose.trusted(filter.cnpjSource) },
+          update,
+        },
+      };
+    }),
+    { ordered: false },
+  );
+  return result.matchedCount;
+}
+
+/** Grava os CNPJs de reserva (usebolsai), sem tocar nos da CVM nem nos do dono. Devolve quantos casaram. */
+export async function writeFallbackCnpjs(
+  updates: readonly FallbackCnpjUpdate[],
+  now: Date,
+): Promise<number> {
+  if (updates.length === 0) return 0;
+  await connectMongo();
+  const result = await AssetModel.bulkWrite(
+    updates.map((item) => {
+      const { filter, update } = fallbackCnpjWrite(item, now);
       return {
         updateOne: {
           filter: { _id: filter._id, cnpjSource: mongoose.trusted(filter.cnpjSource) },

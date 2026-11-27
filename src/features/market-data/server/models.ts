@@ -41,9 +41,19 @@ export interface AssetDoc {
   /** Identidade do emissor, para o relatório de IR: CNPJ formatado e razão social. */
   cnpj?: string | null;
   legalName?: string | null;
-  /** De onde veio o CNPJ: CVM (FCA das ações, ISIN dos FIIs) ou digitado pelo dono (nunca sobrescrito). */
-  cnpjSource?: "CVM_FCA" | "CVM_ISIN" | "CVM_ISIN_NOME" | "MANUAL" | null;
+  /**
+   * De onde veio o CNPJ: CVM (FCA das ações, ISIN dos FIIs), usebolsai (reserva das ações que a CVM
+   * não casou) ou digitado pelo dono (nunca sobrescrito).
+   */
+  cnpjSource?: "CVM_FCA" | "CVM_ISIN" | "CVM_ISIN_NOME" | "BOLSAI" | "MANUAL" | null;
   cnpjFetchedAt?: Date | null;
+  /** Perfil da empresa (ações) pela usebolsai: CNPJ e razão social como vieram, e a atividade. */
+  companyCnpj?: string | null;
+  companyLegalName?: string | null;
+  /** O que a empresa faz, já sem nome e sem número (`companyActivity`), para os prompts. */
+  companyActivity?: string | null;
+  /** Última consulta do perfil (também quando a API não conhecia a empresa). */
+  companyProfileFetchedAt?: Date | null;
   historyCheckedAt?: Date | null;
   /** Início (YYYY-MM) da faixa de histórico já buscada. */
   historyFromMonth?: string | null;
@@ -257,10 +267,14 @@ const assetSchema = new Schema<AssetDoc>(
     legalName: { type: String, default: null },
     cnpjSource: {
       type: String,
-      enum: ["CVM_FCA", "CVM_ISIN", "CVM_ISIN_NOME", "MANUAL", null],
+      enum: ["CVM_FCA", "CVM_ISIN", "CVM_ISIN_NOME", "BOLSAI", "MANUAL", null],
       default: null,
     },
     cnpjFetchedAt: { type: Date, default: null },
+    companyCnpj: { type: String, default: null },
+    companyLegalName: { type: String, default: null },
+    companyActivity: { type: String, default: null },
+    companyProfileFetchedAt: { type: Date, default: null },
     historyCheckedAt: { type: Date, default: null },
     historyFromMonth: { type: String, default: null },
     bookValuePerShare: { type: Number, default: null },

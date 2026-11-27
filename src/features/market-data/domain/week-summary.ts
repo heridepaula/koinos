@@ -286,6 +286,8 @@ export function buildWeekSummaryPrompt(input: {
   ticker: string;
   assetClass: AssetClass | null;
   description: string;
+  /** O que a empresa faz (texto público da CVM, sem nome nem número). */
+  activity?: string | null;
   now: Date;
   move: WeekMove | null;
   dividend: { perShare: number; trend: DividendTrendWord | null } | null;
@@ -321,6 +323,9 @@ export function buildWeekSummaryPrompt(input: {
     "<dados>",
     "OBJETO",
     `Ativo: ${input.ticker}, ${input.description}.`,
+    ...(input.activity
+      ? [`O que a empresa faz (descrição pública da CVM): ${input.activity}.`]
+      : []),
     `Período: ${dayMonth(from)} a ${dayMonth(input.now)} (hoje é ${weekday(input.now)}, ${dayMonth(input.now)}).`,
     `Pergunta: o que mudou nesta semana para quem ${holder}, e por que o preço se moveu?`,
     "",

@@ -724,3 +724,22 @@ describe("weekSummaryView", () => {
     expect(weekSummaryView(summary({ generatedAt: hoursAgo(49) }), "FII", NOW)).toBeNull();
   });
 });
+
+describe("buildWeekSummaryPrompt: atividade da empresa", () => {
+  it("vem logo depois do ativo no OBJETO, só quando existe", () => {
+    const stock = buildWeekSummaryPrompt({
+      ticker: "PETR4",
+      assetClass: "ACAO",
+      description: "uma empresa do setor de petróleo",
+      activity: "A empresa atua na pesquisa, lavra e refino de petróleo",
+      now: NOW,
+      move: null,
+      dividend: null,
+      items: ITEMS.slice(0, 1),
+    });
+    expect(stock).toContain(
+      "Ativo: PETR4, uma empresa do setor de petróleo.\nO que a empresa faz (descrição pública da CVM): A empresa atua na pesquisa, lavra e refino de petróleo.",
+    );
+    expect(PROMPT).not.toContain("O que a empresa faz");
+  });
+});

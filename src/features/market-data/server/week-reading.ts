@@ -3,7 +3,7 @@ import type { AssetClass } from "../domain/asset-class";
 import { marketIndexFor, type GeminiModel, type NewsItem } from "../domain/day-insight";
 import { quoteSessionDate } from "../domain/market-hours";
 import type { IndexClose, MarketIndexId } from "../domain/market-indices";
-import { describeAsset, RADAR, radarSources } from "../domain/radar";
+import { assetActivity, describeAsset, RADAR, radarSources } from "../domain/radar";
 import { weekMoveKey, weekMoveOf, type WeekMove } from "../domain/week-move";
 import {
   buildWeekSummaryPrompt,
@@ -49,6 +49,7 @@ type WeekDoc = Pick<
   | "paperPct"
   | "realEstatePct"
   | "fundamentusIndicators"
+  | "companyActivity"
 >;
 
 /** O movimento em 7 dias do ativo contra o índice da classe, com os fechamentos guardados. */
@@ -129,6 +130,7 @@ export async function generateWeekReading(args: {
       : assetClass === "FII"
         ? "um fundo imobiliário"
         : "uma empresa da bolsa",
+    activity: input ? assetActivity(input) : null,
     now,
     move,
     dividend:

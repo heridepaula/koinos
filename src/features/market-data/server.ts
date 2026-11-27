@@ -28,9 +28,14 @@ export {
   readAssetPayKinds,
   setAssetCnpj,
   writeCvmCnpjs,
+  writeFallbackCnpjs,
   type StoredAssetIdentity,
 } from "./server/asset-identity";
 export { refreshPayDates } from "./server/pay-dates-service";
+export {
+  refreshCompanyProfiles,
+  type CompanyProfileSummary,
+} from "./server/company-profile-service";
 export { getDayInsight } from "./server/day-insight-read";
 export { refreshDayInsights, type DayInsightSummary } from "./server/day-insight-service";
 export { refreshRadars, type RadarSummary } from "./server/radar-service";

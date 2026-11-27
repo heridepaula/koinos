@@ -1,3 +1,5 @@
+import { formatCnpj, isValidCnpj } from "./cnpj";
+
 /** Os arquivos da CVM vêm em Latin-1. */
 export function decodeCvm(bytes: Uint8Array): string {
   return new TextDecoder("latin1").decode(bytes);
@@ -152,4 +154,30 @@ export function resolveCnpjs(
     }
   }
   return { matched, unmatched };
+}
+
+/** O que a reserva precisa saber de cada ação: o CNPJ gravado, a origem e o do perfil da usebolsai. */
+export type FallbackIdentity = {
+  cnpjSource: "CVM_FCA" | "CVM_ISIN" | "CVM_ISIN_NOME" | "BOLSAI" | "MANUAL" | null;
+  companyCnpj: string | null;
+  companyLegalName: string | null;
+};
+
+/**
+ * Reserva da CVM para as ações que ela não casou: o CNPJ do perfil da usebolsai, formatado e com os
+ * dígitos conferidos. Nunca no lugar de um CNPJ do dono ou da CVM já gravado (eles valem mais);
+ * sem perfil ou com CNPJ inválido, a ação fica para o dono digitar.
+ */
+export function bolsaiCnpjFallback(
+  unmatchedStocks: readonly string[],
+  identities: ReadonlyMap<string, FallbackIdentity>,
+): { ticker: string; cnpj: string; legalName: string | null }[] {
+  return unmatchedStocks.flatMap((ticker) => {
+    const identity = identities.get(ticker);
+    if (!identity?.companyCnpj || !isValidCnpj(identity.companyCnpj)) return [];
+    if (identity.cnpjSource !== null && identity.cnpjSource !== "BOLSAI") return [];
+    return [
+      { ticker, cnpj: formatCnpj(identity.companyCnpj), legalName: identity.companyLegalName },
+    ];
+  });
 }

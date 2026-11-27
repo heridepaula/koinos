@@ -692,3 +692,21 @@ describe("groupLenses", () => {
     expect(attention.map((l) => l.id)).toEqual(["renda", "metodo"]);
   });
 });
+
+describe("buildThesisPrompt: atividade da empresa", () => {
+  it("entra como contexto antes do objeto, só quando existe", () => {
+    const stock = buildThesisPrompt({
+      kind: "ACAO",
+      description: "uma empresa do setor de petróleo",
+      activity: "A empresa atua na pesquisa, lavra e refino de petróleo",
+      evidence: EVIDENCE,
+      terms: [],
+    });
+    const line =
+      "O que a empresa faz, pela descrição pública da CVM (contexto para explicar o negócio, não é evidência): A empresa atua na pesquisa, lavra e refino de petróleo.";
+    expect(stock).toContain(line);
+    expect(stock.indexOf(line)).toBeLessThan(stock.indexOf("Objeto:"));
+    expect(stock.indexOf(line)).toBeLessThan(stock.indexOf("<dados>"));
+    expect(PROMPT).not.toContain("O que a empresa faz");
+  });
+});

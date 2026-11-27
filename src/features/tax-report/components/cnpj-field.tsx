@@ -15,6 +15,7 @@ const SOURCE_LABEL: Record<CnpjSource, string> = {
   CVM_FCA: "CVM",
   CVM_ISIN: "CVM",
   CVM_ISIN_NOME: "CVM (por nome)",
+  BOLSAI: "usebolsai (CVM)",
   MANUAL: "Informado por você",
 };
 

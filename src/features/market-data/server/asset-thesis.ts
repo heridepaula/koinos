@@ -39,6 +39,7 @@ export async function generateThesis(args: {
   models: GeminiModel[];
   kind: AssetClass;
   description: string;
+  activity?: string | null;
   evidence: readonly ThesisEvidence[];
   terms: readonly string[];
   key: string;
@@ -51,6 +52,7 @@ export async function generateThesis(args: {
   const prompt = buildThesisPrompt({
     kind: args.kind,
     description: args.description,
+    activity: args.activity ?? null,
     evidence: args.evidence,
     terms: args.terms,
     avoid: args.avoid,
