@@ -5,7 +5,7 @@ describe("FINDING_NOTES", () => {
   const entries = Object.entries(FINDING_NOTES);
 
   it("covers the finding codes", () => {
-    expect(entries.length).toBeGreaterThanOrEqual(11);
+    expect(entries.length).toBeGreaterThanOrEqual(10);
     expect(FINDING_NOTES.PROVENTO_NAO_CLASSIFICADO).toBeTruthy();
   });
 

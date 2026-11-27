@@ -54,6 +54,10 @@ export type DividendFiscalItem = {
   gross: number;
   /** Imposto retido na fonte (JCP); zero nas demais. */
   withheld: number;
+  /** Parte do líquido que veio de reembolsos de ativos emprestados. */
+  reimbursed: number;
+  /** Aluguel: só o líquido é conhecido; o bruto e o retido estão no informe da B3. */
+  netOnly: boolean;
 };
 
 export type FiscalFlagCode =
@@ -63,7 +67,6 @@ export type FiscalFlagCode =
   | "SALDO_PREJUIZO_NAO_INFORMADO"
   | "PROVENTO_REEMBOLSO"
   | "PROVENTO_NAO_CLASSIFICADO"
-  | "ALUGUEL_NAO_CLASSIFICADO"
   | "RETENCAO_DIVIDENDO_POSSIVEL"
   | "JCP_FORA_DA_FAIXA"
   | "DAY_TRADE_NAO_APURADO"

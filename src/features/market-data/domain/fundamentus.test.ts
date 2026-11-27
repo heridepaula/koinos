@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseBrDate, parseBrNumber, parseFundamentusDividends } from "./fundamentus";
+import {
+  mergePayKinds,
+  parseBrDate,
+  parseBrNumber,
+  parseFundamentusDividends,
+} from "./fundamentus";
 
 const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const page = (head: string, rows: string[][]) =>
@@ -137,5 +142,30 @@ describe("parseBrNumber no formato do site", () => {
     expect(parseBrNumber("R$ 1.500,00")).toBe(1500);
     expect(parseBrNumber("1234.56")).toBe(1234.56);
     expect(parseBrNumber("1.5")).toBe(1.5);
+  });
+});
+
+describe("mergePayKinds", () => {
+  const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const schedule = (iso: string, kind: "DIVIDENDO" | "JCP") => ({
+    comDate: at(iso),
+    payDate: at(iso),
+    perShare: 1,
+    kind,
+  });
+  it("junta o guardado com a página, sem repetir dia e tipo, do mais antigo ao mais novo", () => {
+    const stored = [{ payDate: at("2019-05-10"), kind: "DIVIDENDO" as const }];
+    const merged = mergePayKinds(stored, [
+      schedule("2026-11-23", "JCP"),
+      schedule("2026-11-23", "JCP"),
+      schedule("2026-12-21", "DIVIDENDO"),
+      schedule("2026-12-21", "JCP"),
+    ]);
+    expect(merged.map((m) => `${m.payDate.toISOString().slice(0, 10)} ${m.kind}`)).toEqual([
+      "2019-05-10 DIVIDENDO",
+      "2026-11-23 JCP",
+      "2026-12-21 DIVIDENDO",
+      "2026-12-21 JCP",
+    ]);
   });
 });

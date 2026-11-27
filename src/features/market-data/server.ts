@@ -25,6 +25,7 @@ export {
 } from "./server/catalog";
 export {
   readAssetIdentities,
+  readAssetPayKinds,
   setAssetCnpj,
   writeCvmCnpjs,
   type StoredAssetIdentity,

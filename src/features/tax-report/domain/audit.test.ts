@@ -66,6 +66,8 @@ describe("auditReport", () => {
       net: 10,
       gross: 10,
       withheld: 0,
+      reimbursed: 0,
+      netOnly: false,
     };
     const r = run({
       positions: [position({ cnpj: null })],
@@ -90,7 +92,7 @@ describe("auditReport", () => {
     expect(codes({ openingLossInformed: true })).toEqual([]);
   });
 
-  it("reembolso e aluguel viram achados de atenção com ticker e mês", () => {
+  it("reembolso sem tipo vira achado de atenção com ticker e mês", () => {
     const r = run({
       dividends: {
         ...noDividends,
@@ -102,13 +104,11 @@ describe("auditReport", () => {
             amount: 12.5,
             reason: "REEMBOLSO",
           },
-          { ticker: "ALUG3", kind: "ALUGUEL", month: "2025-06", amount: 3, reason: "ALUGUEL" },
         ],
       },
     });
     expect(r.map((f) => [f.code, f.severity, f.ticker, f.month])).toEqual([
       ["PROVENTO_REEMBOLSO", "ATENCAO", "TEST3", "2025-05"],
-      ["ALUGUEL_NAO_CLASSIFICADO", "ATENCAO", "ALUG3", "2025-06"],
     ]);
     expect(r[0].message).toContain("12,50");
   });

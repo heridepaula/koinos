@@ -5,6 +5,7 @@ import { mapWithConcurrency } from "@/shared/lib/concurrency";
 import { todayTradeDate } from "@/shared/lib/time";
 import { fetchFundamentusDividendsPage } from "../adapters/fundamentus";
 import {
+  mergePayKinds,
   parseFundamentusDividends,
   type FundamentusPage,
   type PaySchedule,
@@ -73,9 +74,10 @@ export async function refreshPayDates(
   await connectMongo();
   const assets = await AssetModel.find(
     { _id: mongoose.trusted({ $in: unique }) },
-    { payDatesFetchedAt: 1, dividendAnnouncements: 1 },
+    { payDatesFetchedAt: 1, dividendAnnouncements: 1, payKinds: 1 },
   ).lean();
   const fetchedAt = new Map(assets.map((asset) => [asset._id, asset.payDatesFetchedAt]));
+  const storedKinds = new Map(assets.map((asset) => [asset._id, asset.payKinds ?? []]));
   const history = new Map(
     assets.map((asset) => [
       asset._id,
@@ -97,6 +99,9 @@ export async function refreshPayDates(
           $set: {
             payDates: schedules?.filter((item) => item.payDate >= keepFrom) ?? null,
             payDatesFetchedAt: now,
+            ...(schedules
+              ? { payKinds: mergePayKinds(storedKinds.get(ticker) ?? [], schedules) }
+              : {}),
           },
         },
         { upsert: true },

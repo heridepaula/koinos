@@ -64,7 +64,7 @@ export function auditReport(input: {
   }
 
   for (const u of input.dividends.unclassified) {
-    const where = `${u.ticker}: ${u.kind === "ALUGUEL" ? "aluguel de ativos" : "provento"}`;
+    const where = `${u.ticker}: provento`;
     const value = `R$ ${formatMoney(u.amount)} em ${u.month}`;
     if (u.reason === "REEMBOLSO") {
       out.push({
@@ -72,15 +72,7 @@ export function auditReport(input: {
         severity: "ATENCAO",
         ticker: u.ticker,
         month: u.month,
-        message: `${u.ticker}: reembolso de ${value} ficou fora das fichas; confira de qual provento ele é.`,
-      });
-    } else if (u.reason === "ALUGUEL") {
-      out.push({
-        code: "ALUGUEL_NAO_CLASSIFICADO",
-        severity: "ATENCAO",
-        ticker: u.ticker,
-        month: u.month,
-        message: `${u.ticker}: aluguel de ativos de ${value} ficou fora das fichas; confira como declarar.`,
+        message: `${u.ticker}: reembolso de ${value} ficou fora das fichas: a empresa pagou dividendo e JCP nesse dia, ou nenhum dos dois; confira no informe de empréstimos da B3.`,
       });
     } else {
       const why =

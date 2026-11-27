@@ -1,7 +1,11 @@
 import "server-only";
 import { cache } from "react";
 import { getTenant, type Tenant } from "@/features/auth/server";
-import { getAssetClasses, readAssetIdentities } from "@/features/market-data/server";
+import {
+  getAssetClasses,
+  readAssetIdentities,
+  readAssetPayKinds,
+} from "@/features/market-data/server";
 import { listDividendsOf, listTransactionsOf } from "@/features/transactions/server";
 import { traced } from "@/shared/lib/tracing";
 import { buildFiscalYearReport } from "../domain/report";
@@ -29,9 +33,10 @@ export async function loadTaxReport(tenant: Tenant, year: number) {
   ]);
   // Os tickers vêm do livro-razão e dos proventos: há FIIs que só aparecem por proventos.
   const tickers = reportTickers(entries, dividends);
-  const [classes, stored] = await Promise.all([
+  const [classes, stored, payKinds] = await Promise.all([
     getAssetClasses(tickers),
     readAssetIdentities(tickers),
+    readAssetPayKinds(tickers),
   ]);
   const assetClasses = new Map<string, FiscalClass>(
     [...classes].flatMap(([ticker, assetClass]) => (assetClass ? [[ticker, assetClass]] : [])),
@@ -45,6 +50,7 @@ export async function loadTaxReport(tenant: Tenant, year: number) {
     dividends,
     assetClasses,
     identities,
+    payKinds,
     openingLoss,
   });
   const identityList: TaxReportIdentity[] = [...tickers]

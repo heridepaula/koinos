@@ -49,6 +49,8 @@ const report: FiscalYearReport = {
       net: 100.1,
       gross: 100.1,
       withheld: 0,
+      reimbursed: 0,
+      netOnly: false,
     },
   ],
   exclusive: [
@@ -61,6 +63,8 @@ const report: FiscalYearReport = {
       net: 85,
       gross: 100,
       withheld: 15,
+      reimbursed: 0,
+      netOnly: false,
     },
   ],
   unclassified: [

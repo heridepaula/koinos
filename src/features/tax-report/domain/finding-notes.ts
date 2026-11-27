@@ -14,11 +14,9 @@ export const FINDING_NOTES: Record<FiscalFlagCode, string> = {
   SALDO_PREJUIZO_NAO_INFORMADO:
     "Sem o saldo de prejuízo acumulado de períodos anteriores, a compensação na apuração pode estar errada. Informe o saldo na aba Vendas e apuração; zero também vale.",
   PROVENTO_REEMBOLSO:
-    "Reembolso de provento, como o de empréstimo de ativos, não tem ficha própria e ficou fora das fichas. Confira com o informe de rendimentos onde declará-lo.",
+    "Reembolso de ativo emprestado: o de dividendo é isento e o de JCP vem descontado do imposto, como o próprio JCP. Quando a data não diz qual é, confira no informe de empréstimos da bolsa.",
   PROVENTO_NAO_CLASSIFICADO:
     "O programa não conseguiu enquadrar este provento em nenhuma ficha da declaração. Confira o tipo no extrato da bolsa e no informe de rendimentos.",
-  ALUGUEL_NAO_CLASSIFICADO:
-    "O rendimento de aluguel (empréstimo) de ativos não foi enquadrado em nenhuma ficha. Confira com a corretora como ele deve ser declarado.",
   RETENCAO_DIVIDENDO_POSSIVEL:
     "Os dividendos desta fonte pagadora passaram do limite mensal da regra de retenção na fonte. Confira o valor retido no informe de rendimentos.",
   JCP_FORA_DA_FAIXA:

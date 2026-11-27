@@ -22,8 +22,7 @@ const CHECK_NOTE =
   "Confira o valor da ficha com o informe de rendimentos da empresa ou da corretora.";
 
 const REASON_TEXT: Record<UnclassifiedReason, string> = {
-  REEMBOLSO: "Reembolso: confira de qual provento é",
-  ALUGUEL: "Aluguel de ativos: confira como declarar",
+  REEMBOLSO: "Reembolso sem tipo pela data: confira no informe de empréstimos da B3",
   SEM_CLASSE: "Ativo sem classe conhecida",
   TIPO_FORA_DA_FICHA: "Tipo de provento incomum para a classe",
 };
@@ -39,6 +38,16 @@ function Source({ item }: { item: DividendFiscalItem }) {
         )}
       </span>
       <span className="text-footnote text-muted-foreground">{item.tickers.join(", ")}</span>
+      {item.netOnly ? (
+        <span className="text-footnote text-muted-foreground">
+          Aluguel de ativos: informe o líquido do informe de empréstimos da B3
+        </span>
+      ) : null}
+      {item.reimbursed > 0 ? (
+        <span className="text-footnote text-muted-foreground">
+          Inclui <Money value={item.reimbursed} /> de reembolso de ativos emprestados
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -108,13 +117,13 @@ function DividendSheetCard({
                       <div className={insetRowClass(false)}>
                         <span className="flex-1">Bruto</span>
                         <span className="text-muted-foreground tabular-nums">
-                          <Money value={item.gross} />
+                          {item.netOnly ? "—" : <Money value={item.gross} />}
                         </span>
                       </div>
                       <div className={insetRowClass(false)}>
                         <span className="flex-1">Retido</span>
                         <span className="text-muted-foreground tabular-nums">
-                          <Money value={item.withheld} />
+                          {item.netOnly ? "—" : <Money value={item.withheld} />}
                         </span>
                       </div>
                     </>
@@ -159,12 +168,12 @@ function DividendSheetCard({
                     </TableCell>
                     {wide ? (
                       <TableCell className="text-right tabular-nums">
-                        <Money value={item.gross} />
+                        {item.netOnly ? "—" : <Money value={item.gross} />}
                       </TableCell>
                     ) : null}
                     {wide ? (
                       <TableCell className="pr-(--card-spacing) text-right tabular-nums">
-                        <Money value={item.withheld} />
+                        {item.netOnly ? "—" : <Money value={item.withheld} />}
                       </TableCell>
                     ) : null}
                   </TableRow>
@@ -256,20 +265,20 @@ export function ExemptTab({ report }: { report: FiscalYearReport }) {
   );
 }
 
-/** Aba "Tributação exclusiva": o JCP, que vem líquido dos 15% retidos na fonte. */
+/** Aba "Tributação exclusiva": o JCP, que vem líquido do IR retido na fonte, e o aluguel. */
 export function ExclusiveTab({ report }: { report: FiscalYearReport }) {
   return (
     <div className="grid gap-4 md:gap-6">
       <DividendSheetCard
         title="Tributação exclusiva/definitiva"
-        description="Juros sobre capital próprio, por fonte pagadora: bruto, imposto retido e líquido."
+        description="Juros sobre capital próprio, por fonte pagadora (bruto, imposto retido e líquido), e o aluguel de ativos, com a B3 como fonte."
         items={report.exclusive}
         wide
-        empty="Nenhum JCP neste ano."
+        empty="Nenhum JCP nem aluguel neste ano."
       />
       {report.unclassified.length > 0 ? (
         <p className="text-footnote text-muted-foreground">
-          Reembolsos e aluguéis ficam fora das fichas: veja o bloco &quot;Fora das fichas&quot; em
+          Algum provento ficou fora das fichas: veja o bloco &quot;Fora das fichas&quot; em
           Rendimentos isentos.
         </p>
       ) : null}

@@ -36,7 +36,38 @@ export function grossUpJcp(
   return { gross, withheld, offRange };
 }
 
-export type UnclassifiedReason = "REEMBOLSO" | "ALUGUEL" | "SEM_CLASSE" | "TIPO_FORA_DA_FICHA";
+/** CNPJ da B3, a fonte pagadora do aluguel de ativos (ela retém e recolhe o IR, IN RFB 1.585, art. 73 §3). */
+export const B3_CNPJ = "09.346.601/0001-25";
+
+/** Um pagamento anunciado pela empresa (Fundamentus): o dia e o tipo. */
+export type PayKind = { payDate: Date; kind: string };
+
+const DAY_MS = 86_400_000;
+/** Dias entre o pagamento da empresa e o crédito do reembolso que ainda contam como o mesmo. */
+const REIMBURSE_TOLERANCE_DAYS = 3;
+
+/**
+ * De qual provento é o reembolso de uma ação: o tipo que a empresa pagou nesse dia (até 3 dias),
+ * pelo histórico do Fundamentus. Dividendo e JCP no mesmo dia, ou nenhum, dão null: não há como
+ * saber pela data. O extrato de Movimentação só diz "Reembolso".
+ */
+export function reimbursedKind(
+  payKinds: readonly PayKind[],
+  paidAt: Date,
+): "DIVIDENDO" | "JCP" | null {
+  const kinds = new Set(
+    payKinds
+      .filter(
+        (p) =>
+          (p.kind === "DIVIDENDO" || p.kind === "JCP") &&
+          Math.abs(p.payDate.getTime() - paidAt.getTime()) <= REIMBURSE_TOLERANCE_DAYS * DAY_MS,
+      )
+      .map((p) => p.kind as "DIVIDENDO" | "JCP"),
+  );
+  return kinds.size === 1 ? [...kinds][0] : null;
+}
+
+export type UnclassifiedReason = "REEMBOLSO" | "SEM_CLASSE" | "TIPO_FORA_DA_FICHA";
 
 export type UnclassifiedDividend = {
   ticker: string;
@@ -58,8 +89,11 @@ export function groupYearDividends(input: {
   dividends: readonly DividendEntry[];
   cnpjOf: (ticker: string) => string | null;
   classOf: (ticker: string) => FiscalClass | null;
+  /** Pagamentos anunciados de cada ativo (Fundamentus), para saber de qual provento é um reembolso. */
+  payKindsOf?: (ticker: string) => readonly PayKind[];
 }): YearDividends {
   const { year, dividends, cnpjOf, classOf } = input;
+  const payKindsOf = input.payKindsOf ?? (() => []);
   const codes = receitaCodesFor(year);
   const groups = new Map<string, DividendFiscalItem>();
   const unclassified: YearDividends["unclassified"] = [];
@@ -69,15 +103,22 @@ export function groupYearDividends(input: {
     sourceKey: string,
     ticker: string,
     cnpj: string | null,
-    kind: "DIVIDENDO" | "RENDIMENTO" | "JCP",
+    kind: "DIVIDENDO" | "RENDIMENTO" | "JCP" | "ALUGUEL",
     net: number,
     perShare: number | null,
     quantity: number | null,
     paidAt: Date,
+    reimbursement = false,
   ) => {
-    const sheet = kind === "JCP" ? "EXCLUSIVA" : "ISENTO";
+    const sheet = kind === "JCP" || kind === "ALUGUEL" ? "EXCLUSIVA" : "ISENTO";
     const receita =
-      kind === "JCP" ? codes.jcp : kind === "RENDIMENTO" ? codes.rendimentoFii : codes.dividendo;
+      kind === "JCP"
+        ? codes.jcp
+        : kind === "ALUGUEL"
+          ? codes.aluguel
+          : kind === "RENDIMENTO"
+            ? codes.rendimentoFii
+            : codes.dividendo;
     const key = `${sheet}|${receita.code}|${sourceKey}`;
     const item = groups.get(key) ?? {
       sourceKey,
@@ -88,6 +129,8 @@ export function groupYearDividends(input: {
       net: 0,
       gross: 0,
       withheld: 0,
+      reimbursed: 0,
+      netOnly: kind === "ALUGUEL",
     };
     if (!item.tickers.includes(ticker)) item.tickers.push(ticker);
     if (kind === "JCP") {
@@ -99,6 +142,7 @@ export function groupYearDividends(input: {
       item.gross = round2(item.gross + net);
     }
     item.net = round2(item.net + net);
+    if (reimbursement) item.reimbursed = round2(item.reimbursed + net);
     groups.set(key, item);
   };
 
@@ -107,13 +151,28 @@ export function groupYearDividends(input: {
     const month = `${year}-${String(d.paidAt.getUTCMonth() + 1).padStart(2, "0")}`;
     const out = (reason: UnclassifiedReason) =>
       unclassified.push({ ticker: d.ticker, kind: d.kind, month, amount: d.amount, reason });
-    if (d.kind === "REEMBOLSO" || d.kind === "ALUGUEL") {
-      out(d.kind);
+    // Aluguel (IN RFB 1.585, arts. 73 e 77): renda fixa, IR retido pela B3 e definitivo. Vai
+    // para a tributação exclusiva com a B3 como fonte pagadora, pelo líquido do informe.
+    if (d.kind === "ALUGUEL") {
+      add(B3_CNPJ, d.ticker, B3_CNPJ, "ALUGUEL", d.amount, null, null, d.paidAt);
       continue;
     }
     const assetClass = classOf(d.ticker);
     if (!assetClass) {
       out("SEM_CLASSE");
+      continue;
+    }
+    // Reembolso (art. 74): o de dividendo é isento; o de JCP vem descontado do IR que a empresa
+    // reteria, como o próprio JCP. O de FII é do rendimento (art. 78), isento como ele.
+    if (d.kind === "REEMBOLSO") {
+      const kind =
+        assetClass === "FII" ? "RENDIMENTO" : reimbursedKind(payKindsOf(d.ticker), d.paidAt);
+      if (!kind) {
+        out("REEMBOLSO");
+        continue;
+      }
+      const cnpj = cnpjOf(d.ticker);
+      add(cnpj ?? d.ticker, d.ticker, cnpj, kind, d.amount, null, null, d.paidAt, true);
       continue;
     }
     const known =

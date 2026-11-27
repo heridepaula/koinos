@@ -74,7 +74,9 @@ export function reportToCopyText(report: FiscalYearReport, generatedAt: Date): s
   for (const i of report.exclusive) {
     out.push(
       `${i.sourceKey} · ${i.tickers.join(", ")} · Código ${i.receita.code}: ` +
-        `líquido ${R$(i.net)}, bruto ${R$(i.gross)}, retido ${R$(i.withheld)}`,
+        (i.netOnly
+          ? `líquido ${R$(i.net)} (aluguel de ativos: bruto e retido no informe da B3)`
+          : `líquido ${R$(i.net)}, bruto ${R$(i.gross)}, retido ${R$(i.withheld)}`),
     );
   }
   out.push(

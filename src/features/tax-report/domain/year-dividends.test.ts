@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { DividendEntry } from "@/features/transactions";
-import { grossUpJcp, groupYearDividends, jcpWithholdingRate } from "./year-dividends";
+import { isValidCnpj } from "./cnpj";
+import {
+  B3_CNPJ,
+  grossUpJcp,
+  groupYearDividends,
+  jcpWithholdingRate,
+  reimbursedKind,
+} from "./year-dividends";
 
 const pay = (
   iso: string,
@@ -91,12 +98,13 @@ describe("groupYearDividends", () => {
     ]);
   });
 
-  it("reembolso e aluguel carregam o motivo", () => {
+  it("reembolso de ação sem o tipo do pagamento fica de fora; aluguel vai à exclusiva", () => {
     const r = run([
       pay("2025-05-11", { ticker: "PETR4", kind: "REEMBOLSO", amount: 1 }),
       pay("2025-05-12", { ticker: "PETR4", kind: "ALUGUEL", amount: 2 }),
     ]);
-    expect(r.unclassified.map((u) => u.reason)).toEqual(["REEMBOLSO", "ALUGUEL"]);
+    expect(r.unclassified.map((u) => u.reason)).toEqual(["REEMBOLSO"]);
+    expect(r.exclusive).toHaveLength(1);
   });
 
   it("nenhum centavo some: fichas (líquido) + unclassified = proventos pagos no ano", () => {
@@ -151,9 +159,13 @@ describe("groupYearDividends", () => {
     expect(petr.receita.code).toBe("09");
     const fii = r.exempt.find((i) => i.tickers[0] === "HGLG11")!;
     expect(fii.receita).toMatchObject({ code: "26", needsCheck: true });
-    expect(r.exclusive).toHaveLength(1);
-    expect(r.exclusive[0]).toMatchObject({ net: 85, gross: 100, withheld: 15 });
-    expect(r.unclassified.map((u) => u.kind).sort()).toEqual(["ALUGUEL", "REEMBOLSO"]);
+    expect(r.exclusive).toHaveLength(2);
+    expect(r.exclusive.find((i) => i.receita.code === "10")).toMatchObject({
+      net: 85,
+      gross: 100,
+      withheld: 15,
+    });
+    expect(r.unclassified.map((u) => u.kind)).toEqual(["REEMBOLSO"]);
   });
 
   it("sem CNPJ a chave é o ticker", () => {
@@ -214,5 +226,116 @@ describe("groupYearDividends: taxa do JCP por pagamento", () => {
       ],
     });
     expect(r.jcpOffRange).toEqual([]);
+  });
+});
+
+describe("reimbursedKind", () => {
+  const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  it("o tipo que a empresa pagou no dia, até 3 dias de distância", () => {
+    const kinds = [{ payDate: at("2026-11-23"), kind: "JCP" }];
+    expect(reimbursedKind(kinds, at("2026-11-23"))).toBe("JCP");
+    expect(reimbursedKind(kinds, at("2026-11-26"))).toBe("JCP");
+    expect(reimbursedKind(kinds, at("2026-11-27"))).toBeNull();
+  });
+  it("dividendo e JCP no mesmo dia, ou nenhum, não dizem qual é", () => {
+    const both = [
+      { payDate: at("2026-12-21"), kind: "DIVIDENDO" },
+      { payDate: at("2026-12-21"), kind: "JCP" },
+    ];
+    expect(reimbursedKind(both, at("2026-12-21"))).toBeNull();
+    expect(reimbursedKind([], at("2026-12-21"))).toBeNull();
+  });
+  it("dois dividendos no mesmo dia são um tipo só; rendimento não conta", () => {
+    const kinds = [
+      { payDate: at("2023-05-19"), kind: "DIVIDENDO" },
+      { payDate: at("2023-05-19"), kind: "DIVIDENDO" },
+      { payDate: at("2023-05-19"), kind: "RENDIMENTO" },
+    ];
+    expect(reimbursedKind(kinds, at("2023-05-19"))).toBe("DIVIDENDO");
+  });
+});
+
+describe("groupYearDividends: aluguel e reembolso (IN RFB 1.585, arts. 73 e 74)", () => {
+  const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const classOf = (t: string) => (t.endsWith("11") ? ("FII" as const) : ("ACAO" as const));
+  const cnpjOf = (t: string) => (t === "PETR4" ? "33.000.167/0001-01" : null);
+  const payKinds: Record<string, { payDate: Date; kind: string }[]> = {
+    PETR4: [
+      { payDate: at("2026-05-19"), kind: "DIVIDENDO" },
+      { payDate: at("2026-11-23"), kind: "JCP" },
+      { payDate: at("2026-12-21"), kind: "DIVIDENDO" },
+      { payDate: at("2026-12-21"), kind: "JCP" },
+    ],
+  };
+  const run = (dividends: DividendEntry[]) =>
+    groupYearDividends({
+      year: 2026,
+      dividends,
+      cnpjOf,
+      classOf,
+      payKindsOf: (t) => payKinds[t] ?? [],
+    });
+
+  it("o CNPJ da B3 é válido", () => {
+    expect(isValidCnpj(B3_CNPJ)).toBe(true);
+  });
+
+  it("aluguel de ações e de FII vai à exclusiva, código 06, com a B3 como fonte e só o líquido", () => {
+    const r = run([
+      pay("2026-11-23", { ticker: "BBSE3", kind: "ALUGUEL", amount: 0.23 }),
+      pay("2026-11-19", { ticker: "PETR4", kind: "ALUGUEL", amount: 0.04 }),
+      pay("2026-11-12", { ticker: "TRXF11", kind: "ALUGUEL", amount: 0.25 }),
+    ]);
+    expect(r.unclassified).toEqual([]);
+    expect(r.exclusive).toHaveLength(1);
+    expect(r.exclusive[0]).toMatchObject({
+      sourceKey: B3_CNPJ,
+      cnpj: B3_CNPJ,
+      receita: { code: "06" },
+      net: 0.52,
+      gross: 0.52,
+      withheld: 0,
+      netOnly: true,
+    });
+    expect(r.exclusive[0].tickers.sort()).toEqual(["BBSE3", "PETR4", "TRXF11"]);
+  });
+
+  it("reembolso do PETR4 em 23/11/2026 (dia do JCP) entra como JCP, com o bruto de 17,5%", () => {
+    const r = run([pay("2026-11-23", { ticker: "PETR4", kind: "REEMBOLSO", amount: 55.61 })]);
+    expect(r.unclassified).toEqual([]);
+    expect(r.exclusive[0]).toMatchObject({
+      receita: { code: "10" },
+      net: 55.61,
+      gross: 67.41,
+      withheld: 11.8,
+      reimbursed: 55.61,
+      netOnly: false,
+    });
+  });
+
+  it("reembolso no dia de um dividendo vai aos isentos junto com o dividendo da empresa", () => {
+    const r = run([
+      pay("2026-05-19", { ticker: "PETR4", kind: "REEMBOLSO", amount: 10 }),
+      pay("2026-05-19", { ticker: "PETR4", kind: "DIVIDENDO", amount: 5 }),
+    ]);
+    expect(r.exempt).toHaveLength(1);
+    expect(r.exempt[0]).toMatchObject({ receita: { code: "09" }, net: 15, reimbursed: 10 });
+  });
+
+  it("reembolso de FII é do rendimento: isento, código 26", () => {
+    const r = run([pay("2026-03-25", { ticker: "SNAG11", kind: "REEMBOLSO", amount: 3 })]);
+    expect(r.exempt[0]).toMatchObject({ receita: { code: "26" }, net: 3, reimbursed: 3 });
+  });
+
+  it("dividendo e JCP no mesmo dia: o reembolso fica de fora, e nenhum centavo some", () => {
+    const r = run([
+      pay("2026-12-21", { ticker: "PETR4", kind: "REEMBOLSO", amount: 7 }),
+      pay("2026-12-21", { ticker: "PETR4", kind: "ALUGUEL", amount: 1 }),
+    ]);
+    expect(r.unclassified.map((u) => [u.ticker, u.reason])).toEqual([["PETR4", "REEMBOLSO"]]);
+    const total =
+      [...r.exempt, ...r.exclusive].reduce((a, i) => a + i.net, 0) +
+      r.unclassified.reduce((a, u) => a + u.amount, 0);
+    expect(total).toBe(8);
   });
 });

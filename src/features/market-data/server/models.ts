@@ -2,7 +2,7 @@ import "server-only";
 import mongoose, { Schema, type Model } from "mongoose";
 import type { StoredThesis } from "../domain/asset-thesis";
 import type { withInsightDefaults } from "../domain/day-insight";
-import type { PaySchedule } from "../domain/fundamentus";
+import type { PayKindEntry, PaySchedule } from "../domain/fundamentus";
 import type { WeekSummary } from "../domain/week-summary";
 import type { FiiIndicators, StockIndicators } from "../domain/fundamentus-indicators";
 import type { CatalogEntry, QuoteSource } from "../ports";
@@ -33,6 +33,11 @@ export interface AssetDoc {
    */
   payDates?: PaySchedule[] | null;
   payDatesFetchedAt?: Date | null;
+  /**
+   * Histórico inteiro dos pagamentos do Fundamentus (dia e tipo, sem valor), acumulado: o
+   * relatório de IR descobre por ele se um reembolso de aluguel é de dividendo ou de JCP.
+   */
+  payKinds?: PayKindEntry[];
   /** Identidade do emissor, para o relatório de IR: CNPJ formatado e razão social. */
   cnpj?: string | null;
   legalName?: string | null;
@@ -244,6 +249,10 @@ const assetSchema = new Schema<AssetDoc>(
       default: undefined,
     },
     payDatesFetchedAt: { type: Date, default: null },
+    payKinds: {
+      type: [new Schema({ payDate: Date, kind: String }, { _id: false })],
+      default: undefined,
+    },
     cnpj: { type: String, default: null },
     legalName: { type: String, default: null },
     cnpjSource: {

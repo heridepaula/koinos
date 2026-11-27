@@ -69,3 +69,22 @@ export async function setAssetCnpj(
   );
   return result.matchedCount > 0;
 }
+
+/** O histórico de pagamentos (dia e tipo) de cada ativo, para o relatório de IR. */
+export async function readAssetPayKinds(
+  tickers: readonly string[],
+): Promise<Map<string, { payDate: Date; kind: string }[]>> {
+  const unique = [...new Set(tickers)];
+  if (unique.length === 0) return new Map();
+  await connectMongo();
+  const docs = await AssetModel.find(
+    { _id: mongoose.trusted({ $in: unique }) },
+    { payKinds: 1 },
+  ).lean();
+  return new Map(
+    docs.map((doc) => [
+      doc._id,
+      (doc.payKinds ?? []).map((item) => ({ payDate: item.payDate, kind: item.kind })),
+    ]),
+  );
+}

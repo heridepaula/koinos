@@ -91,3 +91,24 @@ export function parseFundamentusDividends(
   }
   return result;
 }
+
+/** Um pagamento do histórico: o dia e o tipo, sem valor (o relatório de IR só precisa disso). */
+export type PayKindEntry = { payDate: Date; kind: ScheduleKind };
+
+/**
+ * Junta o histórico guardado com o da página, sem repetir dia e tipo, do mais antigo ao mais
+ * novo. Nada sai: o reembolso de um aluguel antigo continua achando o tipo do pagamento, mesmo
+ * que a página deixe de mostrá-lo.
+ */
+export function mergePayKinds(
+  stored: readonly PayKindEntry[],
+  schedules: readonly PaySchedule[],
+): PayKindEntry[] {
+  const byKey = new Map<string, PayKindEntry>();
+  for (const item of [...stored, ...schedules]) {
+    byKey.set(`${item.payDate.getTime()}|${item.kind}`, { payDate: item.payDate, kind: item.kind });
+  }
+  return [...byKey.values()].sort(
+    (a, b) => a.payDate.getTime() - b.payDate.getTime() || a.kind.localeCompare(b.kind),
+  );
+}

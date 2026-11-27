@@ -91,8 +91,8 @@ Fonte: coleção `dividends` por `paidAt` no ano-calendário (regime de caixa, q
 | `DIVIDENDO` | ação | Rendimentos Isentos | Lucros e dividendos, por CNPJ da pagadora |
 | `RENDIMENTO` | FII | Rendimentos Isentos | Isenção do FII depende das condições legais (§9, item 3) |
 | `JCP` | ação | Tributação Exclusiva | O valor guardado é **líquido** da retenção (15% até 2025 e 17,5% de 2026 em diante, por data de pagamento: LC 224/2025, confirmado nos extratos reais, ~15% até 2025 e ~17,4–17,9% em 2026); a ficha pede o bruto e o imposto retido: bruto = quantidade × bruto por cota do extrato quando existem, senão líquido ÷ (1 − taxa); retido = bruto − líquido, ao centavo. Com o bruto do extrato, líquido a mais de max(R$ 0,05; 1% do líquido) de bruto × (1 − taxa) gera `JCP_FORA_DA_FAIXA` (recompor o bruto só do líquido sempre fecha, então ali não há o que conferir) |
-| `REEMBOLSO` | FII/ação | Segue o tipo do provento reembolsado | Em dúvida, sinaliza `PROVENTO_REEMBOLSO` para o dono conferir; não decide sozinho |
-| `ALUGUEL` | ação/FII | Tributação Exclusiva ou rendimentos de aplicação financeira, conforme a Receita | **Pendência de pesquisa** (§9, item 4). Até confirmar, aparece num grupo "Aluguel de ativos" com aviso, fora das somas das fichas |
+| `REEMBOLSO` | FII/ação | Segue o tipo do provento reembolsado (IN RFB 1.585, art. 74): o de dividendo é isento (código 09); o de JCP vem descontado do IR que a empresa reteria e vai à exclusiva como JCP (código 10, bruto pela taxa do ano); o de FII é do rendimento, isento (código 26, art. 78) | O extrato só diz "Reembolso": o tipo vem do histórico de pagamentos do Fundamentus (`payKinds` no ativo, acumulado, dia e tipo), o que a empresa pagou até 3 dias da data (`reimbursedKind`). Dividendo e JCP no mesmo dia, ou nenhum: `PROVENTO_REEMBOLSO`, fora das fichas, para conferir no informe de empréstimos da B3. A ficha mostra quanto do líquido veio de reembolso |
+| `ALUGUEL` | ação/FII | Tributação Exclusiva, código 06 (aplicações financeiras), fonte pagadora a B3 (09.346.601/0001-25) | IN RFB 1.585, arts. 73, 77 e 82: renda fixa, tabela regressiva de 22,5% a 15%, retido e recolhido pela B3, definitivo (art. 70, II). O app só conhece o líquido (`netOnly`): bruto e retido ficam no informe da B3. Resolvido em 2026-11-27 (§9, item 4) |
 
 - A categoria `TRIBUTADO` da spec original deixa de existir: nenhum provento do app é tributado na tabela, e o tipo vazio era enganoso.
 - Agrupado por CNPJ da fonte pagadora (quando o ativo não tem CNPJ, por ticker, com pendência).
@@ -125,7 +125,7 @@ Isto é aviso, não cálculo, até a regra ser lida no texto da lei (§9).
 
 Cada achado tem `code`, `severity` (`INFO`, `ATENCAO`, `CRITICO`), ticker e mês quando houver. A narrativa do Gemini (§6) só reescreve a descrição; severidade e código vêm do código. Códigos iniciais:
 
-`CNPJ_AUSENTE`, `PRECO_ESTIMADO`, `POSICAO_ANTERIOR`, `VENDA_ACIMA_ISENCAO_SEM_DARF` (mês acima de R$ 20 mil de ações com lucro e imposto não zerado), `SALDO_PREJUIZO_NAO_INFORMADO`, `PROVENTO_APOS_ENCERRAR`, `PROVENTO_REEMBOLSO`, `ALUGUEL_NAO_CLASSIFICADO`, `RETENCAO_DIVIDENDO_POSSIVEL`, `JCP_FORA_DA_FAIXA` (JCP líquido que não corresponde ao bruto arredondado menos a retenção do ano), `POSICAO_NEGATIVA` (não deve ocorrer: `findOversells`; é guarda), `ATIVO_SEM_COTACAO_NA_DATA` (se for preciso para algo além do custo; hoje não é).
+`CNPJ_AUSENTE`, `PRECO_ESTIMADO`, `POSICAO_ANTERIOR`, `VENDA_ACIMA_ISENCAO_SEM_DARF` (mês acima de R$ 20 mil de ações com lucro e imposto não zerado), `SALDO_PREJUIZO_NAO_INFORMADO`, `PROVENTO_APOS_ENCERRAR`, `PROVENTO_REEMBOLSO`, `RETENCAO_DIVIDENDO_POSSIVEL`, `JCP_FORA_DA_FAIXA` (JCP líquido que não corresponde ao bruto arredondado menos a retenção do ano), `POSICAO_NEGATIVA` (não deve ocorrer: `findOversells`; é guarda), `ATIVO_SEM_COTACAO_NA_DATA` (se for preciso para algo além do custo; hoje não é).
 
 ## 6. Gemini (removido)
 
@@ -176,7 +176,7 @@ Critério de desempenho: 50 ativos em menos de 3,5 s (a spec original); o relat�
 1. (Resolvida em 2026-11-16, §4) Ação casa pelo FCA; FII pelo ISIN, com conferência pelo dono.
 2. (Resolvida, §5.1) `replayLedger` aceita o corte por filtro das entradas.
 3. Isenção do rendimento de FII (condições legais do fundo: cotas negociadas em bolsa, 100 cotistas ou mais, cotista com menos de 10% das cotas) e o código da ficha (26 ou 14).
-4. Tratamento do aluguel de ativos na declaração e o código da ficha.
+4. ~~Tratamento do aluguel de ativos na declaração e o código da ficha.~~ Resolvido em 2026-11-27 pela IN RFB 1.585/2015 (arts. 73 a 82; ver a tabela de proventos). As ações emprestadas seguem em Bens e Direitos (art. 81: a devolução não é alienação).
 5. Texto da Lei 15.270/2025: transição dos lucros apurados até 2025 e o que o relatório deve fazer para o ano-calendário 2026.
 5b. **Alíquota do JCP:** **confirmado** com os extratos reais (2026-11-17): retenção de 15% até 2025 e ~17,5% em 2026 (LC 224/2025). Implementado por data de pagamento (`jcpWithholdingRate`, 17,5% de 2026-01-01 em diante); a vigência exata (pagamento ou crédito) não está no texto da lei. Também não está claro se a ficha de Tributação Exclusiva leva o JCP bruto ou o líquido: a tela mostra líquido, bruto e retido e manda conferir com o informe de rendimentos.
 5c. **Fiagro** é tratado como FII (Grupo 07, Código 03) e pode ter outro código na ficha: conferir.

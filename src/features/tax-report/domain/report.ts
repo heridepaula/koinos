@@ -2,7 +2,7 @@ import { replayLedger, type DividendEntry } from "@/features/transactions";
 import { auditReport } from "./audit";
 import { apureMonthly } from "./monthly-apuration";
 import type { AssetIdentity, FiscalClass, FiscalYearReport } from "./types";
-import { groupYearDividends } from "./year-dividends";
+import { groupYearDividends, type PayKind } from "./year-dividends";
 import { buildAssetPositions, type TaxLedgerEntry } from "./year-end-positions";
 
 export type ReportInput = {
@@ -11,6 +11,8 @@ export type ReportInput = {
   dividends: readonly DividendEntry[];
   assetClasses: ReadonlyMap<string, FiscalClass>;
   identities: ReadonlyMap<string, AssetIdentity>;
+  /** Pagamentos anunciados de cada ativo (Fundamentus), para o tipo dos reembolsos. */
+  payKinds?: ReadonlyMap<string, readonly PayKind[]>;
   /** Saldo de prejuízo informado pelo dono; ausente = zero e achado `SALDO_PREJUIZO_NAO_INFORMADO`. */
   openingLoss: Record<FiscalClass, number> | null;
 };
@@ -23,7 +25,8 @@ export function buildFiscalYearReport(input: ReportInput): FiscalYearReport {
   const openingLoss = input.openingLoss ?? { FII: 0, ACAO: 0 };
 
   const positions = buildAssetPositions({ year, entries, assetClasses, identities });
-  const yearDividends = groupYearDividends({ year, dividends, cnpjOf, classOf });
+  const payKindsOf = (t: string) => input.payKinds?.get(t) ?? [];
+  const yearDividends = groupYearDividends({ year, dividends, cnpjOf, classOf, payKindsOf });
 
   const { sales } = replayLedger(entries);
   const unitPrice = new Map(entries.map((e) => [e.id, e.unitPrice]));

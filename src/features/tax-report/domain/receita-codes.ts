@@ -7,6 +7,8 @@ export type ReceitaCodes = {
   dividendo: ReceitaCode;
   rendimentoFii: ReceitaCode;
   jcp: ReceitaCode;
+  /** Aluguel de ativos: tributado como aplicação financeira (IN RFB 1.585, art. 73). */
+  aluguel: ReceitaCode;
 };
 
 /**
@@ -37,6 +39,11 @@ const CODES: Record<number, ReceitaCodes> = {
       needsCheck: true,
     },
     jcp: { group: "Exclusiva", code: "10", label: "Juros sobre capital próprio" },
+    aluguel: {
+      group: "Exclusiva",
+      code: "06",
+      label: "Rendimentos de aplicações financeiras (aluguel de ativos)",
+    },
   },
 };
 
