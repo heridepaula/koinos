@@ -41,3 +41,6 @@ yarn-error.log*
 
 # Worktrees locais (git worktree)
 .worktrees/
+
+# Configuração local do Claude Code (plugins locais, variáveis do MCP do MongoDB): nunca versionada
+.claude/settings.local.json
