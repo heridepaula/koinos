@@ -19,7 +19,7 @@ export type FreedomSummary = {
   monthFreedom: number | null;
   /** Entradas − consumo, no mês visto. */
   monthCapacity: number;
-  /** Quantos meses do essencial médio a reserva cobre. */
+  /** Quantos meses do essencial médio dos meses fechados a reserva cobre; nulo sem mês fechado. */
   reserveMonths: number | null;
 };
 
@@ -39,7 +39,8 @@ export function freedomSummary(months: readonly CashMonth[], viewed: CashMonth):
   const consumption = sum((month) => month.consumption);
   const essential = sum((month) => month.essentialNet);
   const inflows = sum((month) => month.inflows);
-  const essentialAverage = essential / window.length;
+  // A cobertura da reserva só usa meses fechados (§5.3): o essencial do mês aberto ainda é parcial.
+  const essentialAverage = usesMonth ? 0 : essential / closed.length;
   return {
     windowMonths: closed.length,
     usesMonth,

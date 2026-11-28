@@ -85,6 +85,18 @@ describe("freedomSummary", () => {
     const noEssential = month(12_000, 0);
     expect(freedomSummary([noEssential], noEssential).reserveMonths).toBeNull();
   });
+
+  it("sem mês fechado, a reserva ainda não tem meses de cobertura", () => {
+    // O essencial do mês aberto é parcial: 30.000 ÷ 100 dariam 300 meses no começo do controle.
+    const viewed = open({ reserveEnd: 30_000, essentialNet: 100, consumption: 100 });
+    expect(freedomSummary([viewed], viewed).reserveMonths).toBeNull();
+  });
+
+  it("os meses de reserva no mês aberto vêm só dos meses fechados", () => {
+    const viewed = open({ reserveEnd: 12_000, essentialNet: 100, consumption: 100 });
+    const months = [monthOf({ month: "2026-10", essentialNet: 4_000, consumption: 4_000 }), viewed];
+    expect(freedomSummary(months, viewed).reserveMonths).toBe(3);
+  });
 });
 
 describe("opportunityCost", () => {
