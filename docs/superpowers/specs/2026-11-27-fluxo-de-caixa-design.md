@@ -1,6 +1,6 @@
 # Fluxo de caixa
 
-Data: 2026-11-27. Estado: proposta, aguardando a aprovação do dono. Origem: a spec externa
+Data: 2026-11-27. Estado: implementada na branch `feat/fluxo-de-caixa`. Origem: a spec externa
 `especifica_o_t_cnica_do_fluxo_de_caixa_incremental.md` (mesma pasta), revisada na conversa de
 2026-11-27. Código: feature nova `src/features/cash-flow`, rota `/fluxo-de-caixa`.
 
