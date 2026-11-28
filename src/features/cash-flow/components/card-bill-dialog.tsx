@@ -53,8 +53,6 @@ export function CardBillDialog({
   onOpenChange: (open: boolean) => void;
   categories: ReadonlyMap<string, CategoryDef>;
 }) {
-  const [editing, setEditing] = useState<CardItemView | null>(null);
-  const [editOpen, setEditOpen] = useState(false);
   if (!bill) return null;
   const nameOf = (key: string) => categories.get(key)?.name ?? "Outros gastos";
   return (
@@ -105,55 +103,112 @@ export function CardBillDialog({
             </ul>
           </section>
 
-          <section className="grid gap-1">
-            <h3 className="text-headline">Compras ({bill.items.length})</h3>
-            <p className="text-footnote text-muted-foreground">
-              Toque numa compra para trocar a categoria.
-            </p>
-            <ul className="grid">
-              {bill.items.map((item) => {
-                const category = categories.get(item.category);
-                const refund = item.kind === "REFUND";
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(item);
-                        setEditOpen(true);
-                      }}
-                      className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                      {category ? (
-                        <CategoryTile icon={category.icon} group={category.group} size="md" />
-                      ) : null}
-                      <span className="grid min-w-0 flex-1 gap-0.5">
-                        <span className="truncate text-sm font-medium">{item.description}</span>
-                        <span className="text-footnote text-muted-foreground">
-                          {dayLabel.format(item.day)} · {nameOf(item.category)}
-                          {item.installment ? ` · parcela ${item.installment}` : ""}
-                          {refund ? " · estorno" : ""}
-                        </span>
-                      </span>
-                      <span className={cn("font-medium tabular-nums", refund && "text-gain")}>
-                        <Sensitive>
-                          {refund ? "+" : "−"}
-                          {formatBRL(Math.abs(item.amount))}
-                        </Sensitive>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <CardItemsList
+            title={`Compras (${bill.items.length})`}
+            items={bill.items}
+            categories={categories}
+          />
         </ResponsiveDialogBody>
-        <CardCategoryDialog
-          item={editing}
-          open={editOpen}
-          onOpenChange={setEditOpen}
-          categories={categories}
-        />
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  );
+}
+
+/** As compras (ou saídas da conta), cada uma com a categoria para trocar. */
+export function CardItemsList({
+  title,
+  items,
+  categories,
+}: {
+  title: string;
+  items: readonly CardItemView[];
+  categories: ReadonlyMap<string, CategoryDef>;
+}) {
+  const [editing, setEditing] = useState<CardItemView | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const nameOf = (key: string) => categories.get(key)?.name ?? "Outros gastos";
+  return (
+    <section className="grid gap-1">
+      <h3 className="text-headline">{title}</h3>
+      <p className="text-footnote text-muted-foreground">
+        Toque numa linha para trocar a categoria.
+      </p>
+      <ul className="grid">
+        {items.map((item) => {
+          const category = categories.get(item.category);
+          const refund = item.kind === "REFUND";
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(item);
+                  setEditOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {category ? (
+                  <CategoryTile icon={category.icon} group={category.group} size="md" />
+                ) : null}
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate text-sm font-medium">{item.description}</span>
+                  <span className="text-footnote text-muted-foreground">
+                    {dayLabel.format(item.day)} · {nameOf(item.category)}
+                    {item.installment ? ` · parcela ${item.installment}` : ""}
+                    {refund ? " · estorno" : ""}
+                  </span>
+                </span>
+                <span className={cn("font-medium tabular-nums", refund && "text-gain")}>
+                  <Sensitive>
+                    {refund ? "+" : "−"}
+                    {formatBRL(Math.abs(item.amount))}
+                  </Sensitive>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <CardCategoryDialog
+        item={editing}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        categories={categories}
+      />
+    </section>
+  );
+}
+
+/** As saídas da conta corrente no mês (Pix e boletos, spec cartões §12). */
+export function BankOutflowsDialog({
+  items,
+  amount,
+  open,
+  onOpenChange,
+  categories,
+}: {
+  items: readonly CardItemView[];
+  amount: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  categories: ReadonlyMap<string, CategoryDef>;
+}) {
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className="sm:max-w-2xl">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>Pix e boletos da conta</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription>
+            As saídas da conta corrente no mês, sem o pagamento da fatura do cartão, as
+            transferências entre contas suas e os investimentos.
+          </ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
+        <ResponsiveDialogBody className="grid gap-6">
+          <section className="grid divide-y divide-border/60">
+            <Row label="Total no mês" value={money(amount)} note="Cada saída conta no dia dela." />
+          </section>
+          <CardItemsList title={`Saídas (${items.length})`} items={items} categories={categories} />
+        </ResponsiveDialogBody>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );

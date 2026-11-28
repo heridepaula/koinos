@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CardBill, CardTransaction } from "@/features/credit-cards";
 import { buildCategories } from "./categories";
-import { billLines, closedBills, monthPurchases } from "./card-month";
+import { bankOutflows, billLines, closedBills, monthPurchases } from "./card-month";
 
 const CATS = buildCategories([], []);
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -44,6 +44,9 @@ const tx = (
   return {
     id: `t${seq}`,
     accountId: "card",
+    accountType: "CREDIT",
+    operationType: null,
+    selfTransfer: false,
     billId,
     date: day("2026-11-10"),
     amount,
@@ -154,5 +157,80 @@ describe("monthPurchases", () => {
       amount: 115,
       count: 2,
     });
+  });
+});
+
+describe("bankOutflows (Pix e boletos da conta, spec §12)", () => {
+  const bank = (amount: number, iso: string, patch: Partial<CardTransaction> = {}) =>
+    tx(null, amount, {
+      accountId: "bank",
+      accountType: "BANK",
+      operationType: "PIX",
+      date: day(iso),
+      description: "Pix enviado - Fulano",
+      merchantKey: "PIX ENVIADO - FULANO",
+      categoryId: "05070000",
+      ...patch,
+    });
+  const cardPayment = (amount: number, iso: string) =>
+    tx("b3", -amount, { kind: "PAYMENT", date: day(iso) });
+
+  it("as saídas contam no dia, positivas, na categoria do mapa", () => {
+    const items = bankOutflows({
+      transactions: [
+        bank(-100, "2026-11-05", { categoryId: "17020002", operationType: "BOLETO" }),
+        bank(-40, "2026-11-06"),
+      ],
+      rules: [],
+      categories: CATS,
+    });
+    expect(items.map((i) => [i.day.toISOString().slice(0, 10), i.amount, i.category])).toEqual([
+      ["2026-11-06", 40, "outros-gastos"],
+      ["2026-11-05", 100, "contas-casa"],
+    ]);
+  });
+
+  it("fica de fora: pagamento da fatura, conta do titular, investimento, entrada e o cartão", () => {
+    const items = bankOutflows({
+      transactions: [
+        bank(-498, "2026-11-10", { operationType: "BOLETO" }),
+        cardPayment(498, "2026-11-11"),
+        bank(-300, "2026-11-12", { selfTransfer: true }),
+        bank(-200, "2026-11-12", { categoryId: "04020000" }),
+        bank(-150, "2026-11-12", { categoryId: "03020000" }),
+        bank(-90, "2026-11-12", { categoryId: "05100000" }),
+        bank(70, "2026-11-12"),
+        tx(null, 20, { date: day("2026-11-12") }),
+      ],
+      rules: [],
+      categories: CATS,
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("um pagamento do cartão casa com uma saída só; fora de 2 dias não casa", () => {
+    const items = bankOutflows({
+      transactions: [
+        bank(-498, "2026-11-10", { operationType: "BOLETO" }),
+        bank(-498, "2026-11-10", { operationType: "BOLETO" }),
+        cardPayment(498, "2026-11-10"),
+        bank(-75, "2026-11-01"),
+        cardPayment(75, "2026-11-04"),
+      ],
+      rules: [],
+      categories: CATS,
+    });
+    expect(items.map((i) => i.amount)).toEqual([498, 75]);
+  });
+
+  it("monthPurchases ignora a conta corrente", () => {
+    expect(
+      monthPurchases({
+        month: "2026-11",
+        transactions: [bank(-40, "2026-11-06")],
+        rules: [],
+        categories: CATS,
+      }),
+    ).toEqual({ lines: [], amount: 0, count: 0 });
   });
 });

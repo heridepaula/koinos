@@ -46,12 +46,17 @@ export type CashMonth = {
   /** O gasto das faturas de cartão que fecharam no mês (já dentro das saídas). */
   cardBills: number;
   cardBillsCount: number;
+  /** As saídas da conta corrente (Pix e boletos, spec cartões §12), já dentro das saídas. */
+  bank: number;
   /** Por categoria (os proventos como `proventos-b3`), do maior para o menor. */
   totals: CategoryTotal[];
 };
 
 /** Uma fatura fechada do cartão: entra no mês do fechamento, por categoria (spec cartões §6.1). */
 export type CardBillCharge = { closedOn: Date; lines: readonly CardLine[] };
+
+/** Uma saída da conta corrente: conta no dia dela, como um lançamento de saída. */
+export type BankOutflow = { date: Date; category: string; amount: number };
 
 export type ReplayInput = {
   startMonth: string;
@@ -63,6 +68,7 @@ export type ReplayInput = {
   reserveStart: number;
   autoCoverDeficit: boolean;
   cardBills?: readonly CardBillCharge[];
+  bankOutflows?: readonly BankOutflow[];
 };
 
 /** As somas de um mês, em centavos. */
@@ -82,6 +88,7 @@ type Sums = {
   invested: number;
   cardBills: number;
   cardBillsCount: number;
+  bank: number;
   totals: Map<string, number>;
 };
 
@@ -101,6 +108,7 @@ const emptySums = (): Sums => ({
   invested: 0,
   cardBills: 0,
   cardBillsCount: 0,
+  bank: 0,
   totals: new Map(),
 });
 
@@ -204,6 +212,12 @@ export function cashFlowMonths(input: ReplayInput): CashMonth[] {
       month.cardBills += toCents(line.amount);
     }
   }
+  for (const outflow of input.bankOutflows ?? []) {
+    const month = sums.get(monthKeyOfTradeDate(outflow.date));
+    if (!month) continue;
+    addCardLine(month, outflow, input.categories);
+    month.bank += toCents(outflow.amount);
+  }
 
   let carry = 0;
   let reserve = toCents(input.reserveStart);
@@ -239,6 +253,7 @@ export function cashFlowMonths(input: ReplayInput): CashMonth[] {
       invested: fromCents(s.invested),
       cardBills: fromCents(s.cardBills),
       cardBillsCount: s.cardBillsCount,
+      bank: fromCents(s.bank),
       totals: [...s.totals]
         .map(([key, cents]) => ({ key, amount: fromCents(cents) }))
         .sort((a, b) => b.amount - a.amount || a.key.localeCompare(b.key)),

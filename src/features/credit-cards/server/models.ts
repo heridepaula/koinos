@@ -81,6 +81,8 @@ export interface CardTransactionDoc {
   portfolioId: Types.ObjectId;
   itemId: string;
   accountId: string;
+  /** CREDIT (o cartão) ou BANK (a conta corrente: só Pix e boletos de saída). */
+  accountType: "CREDIT" | "BANK";
   pluggyId: string;
   date: Date;
   amount: number;
@@ -93,6 +95,8 @@ export interface CardTransactionDoc {
   installmentNumber: number | null;
   totalInstallments: number | null;
   purchaseDate: Date | null;
+  operationType: string | null;
+  selfTransfer: boolean;
 }
 
 const transactionSchema = new Schema<CardTransactionDoc>(
@@ -100,6 +104,7 @@ const transactionSchema = new Schema<CardTransactionDoc>(
     portfolioId: { type: Schema.Types.ObjectId, required: true },
     itemId: { type: String, required: true },
     accountId: { type: String, required: true },
+    accountType: { type: String, required: true, enum: ["CREDIT", "BANK"], default: "CREDIT" },
     pluggyId: { type: String, required: true },
     date: { type: Date, required: true },
     amount: { type: Number, required: true },
@@ -112,6 +117,8 @@ const transactionSchema = new Schema<CardTransactionDoc>(
     installmentNumber: { type: Number, default: null },
     totalInstallments: { type: Number, default: null },
     purchaseDate: { type: Date, default: null },
+    operationType: { type: String, default: null },
+    selfTransfer: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

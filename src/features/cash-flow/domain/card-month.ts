@@ -57,7 +57,9 @@ type Categorize = {
   categories: ReadonlyMap<string, CategoryDef>;
 };
 
-const isSpending = (tx: CardTransaction) => tx.kind === "CHARGE" || tx.kind === "REFUND";
+/** Compra ou estorno do cartão (a conta corrente tem a regra dela, `bankOutflows`). */
+const isSpending = (tx: CardTransaction) =>
+  tx.accountType !== "BANK" && (tx.kind === "CHARGE" || tx.kind === "REFUND");
 
 /** Soma por categoria, em centavos, do maior para o menor (empate pela chave). */
 function linesOf(items: readonly { category: string; amount: number }[]): CardLine[] {
@@ -152,4 +154,43 @@ export function monthPurchases(
     amount: fromCents(lines.reduce((sum, line) => sum + toCents(line.amount), 0)),
     count: items.filter((item) => item.kind === "CHARGE").length,
   };
+}
+
+const DAY_MS = 86_400_000;
+/** Um pagamento do cartão casa com a saída da conta de mesmo valor até 2 dias antes ou depois. */
+const PAYMENT_MATCH_DAYS = 2;
+/** Transferência entre contas do titular, investimentos e pagamento de cartão (Pluggy). */
+const EXCLUDED_CATEGORY = /^(04|03)|^05100000$/;
+
+/**
+ * As saídas da conta corrente que entram no fluxo de caixa (spec cartões §12): Pix e boletos, sem o
+ * pagamento da fatura do cartão (já conta pela fatura), sem as transferências entre contas do
+ * titular e sem investimentos. Do mais novo ao mais velho, com o valor positivo.
+ */
+export function bankOutflows(
+  input: Categorize & { transactions: readonly CardTransaction[] },
+): CardItemView[] {
+  const payments = input.transactions
+    .filter((tx) => tx.accountType !== "BANK" && tx.kind === "PAYMENT")
+    .map((tx) => ({ cents: toCents(Math.abs(tx.amount)), time: tx.date.getTime(), used: false }));
+  const items: CardItemView[] = [];
+  const outflows = input.transactions
+    .filter((tx) => tx.accountType === "BANK" && tx.amount < 0)
+    .filter((tx) => !tx.selfTransfer && !EXCLUDED_CATEGORY.test(tx.categoryId ?? ""))
+    .sort((a, b) => a.date.getTime() - b.date.getTime() || a.id.localeCompare(b.id));
+  for (const tx of outflows) {
+    const cents = toCents(Math.abs(tx.amount));
+    const payment = payments.find(
+      (p) =>
+        !p.used &&
+        p.cents === cents &&
+        Math.abs(p.time - tx.date.getTime()) <= PAYMENT_MATCH_DAYS * DAY_MS,
+    );
+    if (payment) {
+      payment.used = true;
+      continue;
+    }
+    items.push({ ...itemOf(tx, input), amount: fromCents(cents), kind: "CHARGE" });
+  }
+  return items.sort((a, b) => b.day.getTime() - a.day.getTime() || a.id.localeCompare(b.id));
 }

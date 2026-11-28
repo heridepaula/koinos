@@ -28,6 +28,11 @@ export function isFutureInstallment(
   return tx.status === "PENDING" && (tx.installmentNumber ?? 1) > 1;
 }
 
+/** Conta corrente: só as saídas por Pix e boleto entram no fluxo de caixa (spec §12). */
+export function isBankOutflow(tx: Pick<PluggyTransaction, "amount" | "operationType">): boolean {
+  return tx.amount < 0 && (tx.operationType === "PIX" || tx.operationType === "BOLETO");
+}
+
 /** O dia de São Paulo do instante, à meia-noite UTC, como as datas de negócio. */
 export function saoPauloDay(instant: Date): Date {
   return todayTradeDate(instant);
@@ -61,6 +66,8 @@ export type StoredTransaction = {
   installmentNumber: number | null;
   totalInstallments: number | null;
   purchaseDate: Date | null;
+  operationType: string | null;
+  selfTransfer: boolean;
 };
 
 export function toStoredTransaction(tx: PluggyTransaction): StoredTransaction {
@@ -77,5 +84,7 @@ export function toStoredTransaction(tx: PluggyTransaction): StoredTransaction {
     installmentNumber: tx.installmentNumber,
     totalInstallments: tx.totalInstallments,
     purchaseDate: tx.purchaseDate ? parseTradeDate(tx.purchaseDate) : null,
+    operationType: tx.operationType,
+    selfTransfer: tx.selfTransfer,
   };
 }

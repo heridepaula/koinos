@@ -162,6 +162,7 @@ export async function replaceAccountData(input: {
   portfolioId: string;
   itemId: string;
   accountId: string;
+  accountType: "CREDIT" | "BANK";
   bills: PluggyBill[];
   transactions: PluggyTransaction[];
   from: Date;
@@ -231,7 +232,14 @@ export async function replaceAccountData(input: {
           records.map((record) => ({
             updateOne: {
               filter: { portfolioId: owner, pluggyId: record.pluggyId },
-              update: { $set: { ...record, itemId: input.itemId, accountId: input.accountId } },
+              update: {
+                $set: {
+                  ...record,
+                  itemId: input.itemId,
+                  accountId: input.accountId,
+                  accountType: input.accountType,
+                },
+              },
               upsert: true,
             },
           })),
@@ -281,6 +289,9 @@ export async function listCardData(
     transactions: transactions.map((doc) => ({
       id: doc._id.toString(),
       accountId: doc.accountId,
+      accountType: doc.accountType ?? "CREDIT",
+      operationType: doc.operationType ?? null,
+      selfTransfer: doc.selfTransfer ?? false,
       billId: doc.billId ?? null,
       date: doc.date,
       amount: doc.amount,

@@ -30,6 +30,9 @@ const tx = (
   return {
     id: `t${seq}`,
     accountId: "card",
+    accountType: "CREDIT",
+    operationType: null,
+    selfTransfer: false,
     billId,
     date: day("2026-11-10"),
     amount,

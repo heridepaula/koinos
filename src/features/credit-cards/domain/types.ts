@@ -22,6 +22,8 @@ export type PluggyTransaction = {
   installmentNumber: number | null;
   totalInstallments: number | null;
   purchaseDate: string | null;
+  /** Conta corrente: pagador e recebedor são a mesma pessoa (transferência entre contas suas). */
+  selfTransfer: boolean;
 };
 
 /** Uma fatura fechada como a Pluggy manda. Datas AAAA-MM-DD. */
@@ -48,6 +50,10 @@ export type PluggyItem = {
 export type CardTransaction = {
   id: string;
   accountId: string;
+  /** CREDIT (cartão) ou BANK (conta corrente: só Pix e boletos de saída, spec §12). */
+  accountType: "CREDIT" | "BANK";
+  operationType: string | null;
+  selfTransfer: boolean;
   billId: string | null;
   date: Date;
   amount: number;

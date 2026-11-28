@@ -349,3 +349,26 @@ Toda consulta filtra por `portfolioId`.
 6. **A correção de categoria vale para o estabelecimento por padrão,** porque a Pluggy erra sempre do
    mesmo jeito para o mesmo lugar (Amazon como livraria).
 7. **Remover a conexão apaga os dados dela:** as faturas somem dos meses e o replay refaz as sobras.
+
+## 12. Pix e boletos da conta corrente (2026-11-28, à noite)
+
+**Decisão do dono:** "faça a sua recomendação", depois da análise da conta corrente do Inter (352
+transações de 01/08 a 28/11: 37 Pix enviados, R$ 28.515,28; 25 boletos, R$ 37.406,68, dos quais 21
+são o pagamento da fatura; o resto são aplicações, resgates, proventos da B3, salário e Pix
+recebidos). A recomendação: **só as saídas por Pix e boleto** entram sozinhas; as entradas (salário,
+Pix recebidos) continuam lançadas à mão.
+
+- **Leitura:** a mesma do cartão (§7.3), agora também das contas `BANK` do item, guardando só as
+  saídas (`amount < 0`) com `operationType` `PIX` ou `BOLETO`, em `card_transactions` com
+  `accountType: "BANK"`. Uma transferência entre contas do mesmo titular (o documento do pagador
+  igual ao do recebedor em `paymentData`) é marcada `selfTransfer`.
+- **Ficam de fora:** o pagamento da fatura do cartão (um boleto ou Pix com o mesmo valor, ao centavo,
+  de um pagamento do cartão até 2 dias antes ou depois: cada pagamento do cartão casa com uma saída
+  só), transferência entre contas do titular (`selfTransfer` ou categoria `04…`), investimentos
+  (categoria `03…`) e a categoria `05100000`.
+- **No fluxo de caixa:** cada saída conta no dia dela (dia de São Paulo), como um lançamento de saída
+  na categoria do mapa (§6.2, com as mesmas regras do dono), no saldo, no consumo, nas fixas e no
+  ritmo diário. Os Pix sem categoria útil ("Transfer - PIX") caem em Outros gastos até o dono
+  corrigir: a regra por estabelecimento usa a descrição, então vale para o mesmo recebedor.
+- **Tela:** uma linha "Pix e boletos da conta" na lista do mês, abrindo a folha com as saídas e a
+  troca de categoria, como a da fatura.

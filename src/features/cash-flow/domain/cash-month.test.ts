@@ -324,6 +324,21 @@ describe("a fatura do cartão", () => {
     expect(at(months, "2026-12").carryIn).toBe(-150);
   });
 
+  it("uma saída da conta corrente conta no mês do dia dela", () => {
+    const months = run({
+      bankOutflows: [
+        { date: new Date("2026-10-31T00:00:00.000Z"), category: "contas-casa", amount: 180 },
+        { date: new Date("2026-11-02T00:00:00.000Z"), category: "outros-gastos", amount: 40 },
+      ],
+    });
+    expect(at(months, "2026-10")).toMatchObject({
+      outflows: 180,
+      fixedConsumption: 180,
+      bank: 180,
+    });
+    expect(at(months, "2026-11")).toMatchObject({ outflows: 40, consumption: 40, bank: 40 });
+  });
+
   it("spendingOf soma lançamentos e linhas, e o reembolso do convênio abate a farmácia", () => {
     expect(
       spendingOf({
@@ -374,9 +389,15 @@ describe("invariantes", () => {
           amount: (int(300_000) - 20_000) / 100,
         })),
       }));
+      const bankOutflows = Array.from({ length: int(10) }, () => ({
+        date: new Date(`${addMonths(startMonth, int(length + 1) - 1)}-${day()}T00:00:00.000Z`),
+        category: consumption[int(consumption.length)]!,
+        amount: (1 + int(200_000)) / 100,
+      }));
       const reserveStart = int(2_000_000) / 100;
       const months = cashFlowMonths({
         cardBills,
+        bankOutflows,
         startMonth,
         untilMonth,
         currentMonth,

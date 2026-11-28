@@ -195,6 +195,9 @@ describe("os cartões na tela", () => {
     return {
       id: `t${n}`,
       accountId: "card",
+      accountType: "CREDIT" as const,
+      operationType: null,
+      selfTransfer: false,
       billId,
       date: day(iso),
       amount,
@@ -231,6 +234,21 @@ describe("os cartões na tela", () => {
     ]);
   });
 
+  it("as saídas da conta (Pix e boletos) entram no saldo e no ritmo do mês", () => {
+    const pix = {
+      ...tx("2026-11-20", -60, null, "05070000"),
+      accountId: "bank",
+      accountType: "BANK" as const,
+      operationType: "PIX",
+    };
+    const nov = view({ cards: { ...cards, transactions: [...cards.transactions, pix] } });
+    expect(nov.cashMonth.outflows).toBe(5_060);
+    expect(nov.spending.consumption).toBe(3_860);
+    expect(nov.bank).toMatchObject({ amount: 60, count: 1 });
+    expect(nov.bank?.items.map((i) => [i.amount, i.category])).toEqual([[60, "outros-gastos"]]);
+    expect(view({ cards }).bank).toMatchObject({ amount: 0, count: 0 });
+  });
+
   it("o % do teto de outubro (fechado) usa as compras de outubro", () => {
     const oct = view({ cards, requestedMonth: "2026-10" });
     expect(oct.spending.consumption).toBe(500 + 1_500 + 250);
@@ -256,6 +274,7 @@ describe("os cartões na tela", () => {
   it("sem cartão, o ritmo é o de antes e não há compras", () => {
     const plain = view();
     expect(plain.cards).toEqual({ bills: [], purchases: null });
+    expect(plain.bank).toBeNull();
     expect(plain.spending).toEqual({ consumption: 3_000, fixed: 3_000 });
     expect(plain.cardSetup).toEqual({ enabled: false, connections: [] });
   });

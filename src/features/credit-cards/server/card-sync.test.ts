@@ -43,6 +43,7 @@ const tx = (id: string, patch: Record<string, unknown> = {}) => ({
   installmentNumber: null,
   totalInstallments: null,
   purchaseDate: null,
+  selfTransfer: false,
   ...patch,
 });
 
@@ -80,13 +81,35 @@ beforeEach(() => {
 });
 
 describe("syncCardConnection", () => {
-  it("grava só o cartão, sem a parcela futura, desde a janela; o status sai sem erro", async () => {
+  it("grava o cartão sem a parcela futura e, da conta, só os Pix e boletos de saída", async () => {
+    fakeSession.transactions = async (accountId: string) =>
+      accountId === "card"
+        ? [
+            tx("t1"),
+            tx("t2", {
+              status: "PENDING",
+              installmentNumber: 2,
+              totalInstallments: 3,
+              billId: null,
+            }),
+          ]
+        : [
+            tx("pix-out", { amount: -50, operationType: "PIX", billId: null }),
+            tx("boleto-out", { amount: -120, operationType: "BOLETO", billId: null }),
+            tx("pix-in", { amount: 30, operationType: "PIX", billId: null }),
+            tx("resgate", { amount: -900, operationType: "OUTROS", billId: null }),
+          ];
     await expect(syncCardConnection("p1", "i1", NOW)).resolves.toBe("ok");
-    expect(repo.replaceAccountData).toHaveBeenCalledTimes(1);
-    const [input] = repo.replaceAccountData.mock.calls[0]!;
-    expect(input.accountId).toBe("card");
-    expect(input.from).toEqual(new Date("2025-11-01T00:00:00Z"));
-    expect(input.transactions.map((t: { id: string }) => t.id)).toEqual(["t1"]);
+    expect(repo.replaceAccountData).toHaveBeenCalledTimes(2);
+    const calls = repo.replaceAccountData.mock.calls.map(([input]) => input);
+    const card = calls.find((input) => input.accountId === "card")!;
+    expect(card.accountType).toBe("CREDIT");
+    expect(card.from).toEqual(new Date("2025-11-01T00:00:00Z"));
+    expect(card.transactions.map((t: { id: string }) => t.id)).toEqual(["t1"]);
+    const bank = calls.find((input) => input.accountId === "bank")!;
+    expect(bank.accountType).toBe("BANK");
+    expect(bank.bills).toEqual([]);
+    expect(bank.transactions.map((t: { id: string }) => t.id)).toEqual(["pix-out", "boleto-out"]);
     const [, , result] = repo.saveSyncResult.mock.calls[0]!;
     expect(result).toMatchObject({ error: null, syncedFrom: new Date("2025-11-01T00:00:00Z") });
     expect(result.accounts).toHaveLength(2);

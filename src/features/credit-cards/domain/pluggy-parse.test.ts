@@ -40,6 +40,7 @@ describe("parseTransactionsPage", () => {
         installmentNumber: 2,
         totalInstallments: 3,
         purchaseDate: "2026-10-22",
+        selfTransfer: false,
       },
     ]);
     expect(page.next).toBeNull();
@@ -139,5 +140,30 @@ describe("parseAccounts e parseItem", () => {
       lastUpdatedAt: new Date("2026-11-28T12:30:02.263Z"),
     });
     expect(() => parseItem({ status: "UPDATED" })).toThrow(PluggyDataError);
+  });
+});
+
+describe("selfTransfer (paymentData)", () => {
+  const doc = (value: string) => ({ documentNumber: { type: "CPF", value } });
+  const bank = (paymentData: unknown) => ({
+    ...rawTx,
+    creditCardMetadata: undefined,
+    amount: -100,
+    operationType: "PIX",
+    paymentData,
+  });
+
+  it("mesmo documento no pagador e no recebedor é transferência entre contas do titular", () => {
+    const [same] = parseTransactionsPage({
+      results: [bank({ payer: doc("12345678900"), receiver: doc("123.456.789-00") })],
+    }).results;
+    expect(same?.selfTransfer).toBe(true);
+  });
+
+  it("outro recebedor, ou sem paymentData, não é", () => {
+    const { results } = parseTransactionsPage({
+      results: [bank({ payer: doc("12345678900"), receiver: doc("98765432100") }), bank(null)],
+    });
+    expect(results.map((t) => t.selfTransfer)).toEqual([false, false]);
   });
 });

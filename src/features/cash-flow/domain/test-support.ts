@@ -24,6 +24,7 @@ export const monthOf = (patch: Partial<CashMonth>): CashMonth => ({
   invested: 0,
   cardBills: 0,
   cardBillsCount: 0,
+  bank: 0,
   totals: [],
   ...patch,
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cardTxKind,
+  isBankOutflow,
   isFutureInstallment,
   merchantKey,
   saoPauloDay,
@@ -89,6 +90,7 @@ describe("toStoredTransaction", () => {
         installmentNumber: 1,
         totalInstallments: 2,
         purchaseDate: "2025-11-27",
+        selfTransfer: false,
       }),
     ).toEqual({
       pluggyId: "t1",
@@ -103,6 +105,18 @@ describe("toStoredTransaction", () => {
       installmentNumber: 1,
       totalInstallments: 2,
       purchaseDate: new Date("2025-11-27T00:00:00.000Z"),
+      operationType: "PAGAMENTO",
+      selfTransfer: false,
     });
+  });
+});
+
+describe("isBankOutflow", () => {
+  it("só saída por Pix ou boleto", () => {
+    expect(isBankOutflow({ amount: -50, operationType: "PIX" })).toBe(true);
+    expect(isBankOutflow({ amount: -120, operationType: "BOLETO" })).toBe(true);
+    expect(isBankOutflow({ amount: 30, operationType: "PIX" })).toBe(false);
+    expect(isBankOutflow({ amount: -900, operationType: "OUTROS" })).toBe(false);
+    expect(isBankOutflow({ amount: -10, operationType: null })).toBe(false);
   });
 });

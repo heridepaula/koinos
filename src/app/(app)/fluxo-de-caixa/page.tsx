@@ -65,6 +65,7 @@ async function CashFlowContent({
           b3: view.b3,
           suggestions: view.suggestions,
           cards: view.cards,
+          bank: view.bank,
         }}
       />
       <BreakdownCard view={view} />

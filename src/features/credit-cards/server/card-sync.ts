@@ -2,7 +2,7 @@ import "server-only";
 import { withLock } from "@/shared/db/lock";
 import { toIsoDate } from "@/shared/lib/time";
 import { recordError, withSpan } from "@/shared/lib/tracing";
-import { isFutureInstallment, saoPauloDay } from "../domain/classify";
+import { isBankOutflow, isFutureInstallment, saoPauloDay } from "../domain/classify";
 import { syncWindowStart } from "../domain/sync-window";
 import type { CardAccount, CardSyncErrorCode } from "../domain/types";
 import {
@@ -18,6 +18,10 @@ import { createPluggySession, PluggyError, type PluggyStats } from "./pluggy-cli
 // código do erro fica no status da conexão. O span só leva contagens.
 
 export type SyncOutcome = "ok" | "busy" | "error" | "gone";
+
+/** O cartão (faturas e compras) e a conta corrente (só os Pix e boletos de saída, spec §12). */
+const isReadAccount = (account: CardAccount) =>
+  account.type === "CREDIT" || account.type === "BANK";
 
 /** A Pluggy chega a 60 s por chamada; a trava cobre uma leitura inteira. */
 const LOCK_MS = 5 * 60_000;
@@ -47,15 +51,17 @@ export async function syncCardConnection(
           name: account.name,
           brand: account.brand,
         }));
-        for (const account of accounts.filter((a) => a.type === "CREDIT")) {
-          const bills = await api.bills(account.accountId);
+        for (const account of accounts.filter(isReadAccount)) {
+          const credit = account.type === "CREDIT";
+          const bills = credit ? await api.bills(account.accountId) : [];
           const transactions = (
             await api.transactions(account.accountId, toIsoDate(window.from))
-          ).filter((tx) => !isFutureInstallment(tx));
+          ).filter(credit ? (tx) => !isFutureInstallment(tx) : isBankOutflow);
           const written = await replaceAccountData({
             portfolioId,
             itemId,
             accountId: account.accountId,
+            accountType: credit ? "CREDIT" : "BANK",
             bills,
             transactions,
             from: window.from,

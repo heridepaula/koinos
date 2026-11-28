@@ -27,7 +27,7 @@ import { B3_CATEGORY } from "../domain/categories";
 import type { CardBillView } from "../domain/card-month";
 import type { CashEntry, CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
-import { CardBillDialog } from "./card-bill-dialog";
+import { BankOutflowsDialog, CardBillDialog } from "./card-bill-dialog";
 import { CategoryTile } from "./category-tile";
 import { EntryDialog } from "./entry-dialog";
 import { billSubtitle, dividendsHref, launchedText } from "./format";
@@ -73,7 +73,7 @@ export function EntriesCard({
 }: {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions" | "cards"
+    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions" | "cards" | "bank"
   >;
 }) {
   const categories = useMemo(
@@ -85,6 +85,7 @@ export function EntriesCard({
   const [newDate, setNewDate] = useState("");
   const [bill, setBill] = useState<CardBillView | null>(null);
   const [billOpen, setBillOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
   const openNew = () => {
     // No evento, nunca no render: hoje em São Paulo, ou o último dia do mês passado que está na tela.
     setNewDate(toIsoDate(newEntryDate(view.month, todayTradeDate(new Date()))));
@@ -180,6 +181,24 @@ export function EntriesCard({
           </button>
         ))}
 
+        {view.bank && view.bank.count > 0 ? (
+          <button
+            type="button"
+            onClick={() => setBankOpen(true)}
+            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <CategoryTile icon="banknote" group="essencial" size="md" />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate text-sm font-medium">Pix e boletos da conta</span>
+              <span className="text-footnote text-muted-foreground">
+                {view.bank.count === 1 ? "1 saída" : `${view.bank.count} saídas`} da conta corrente
+              </span>
+            </span>
+            <Amount entry={{ direction: "OUT", amount: view.bank.amount }} />
+            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          </button>
+        ) : null}
+
         {days.map((group) => (
           <section key={group.day} className="grid gap-1">
             <h3 className="px-2 text-footnote font-medium text-muted-foreground first-letter:uppercase">
@@ -240,6 +259,15 @@ export function EntriesCard({
           </Button>
         ) : null}
       </CardContent>
+      {view.bank ? (
+        <BankOutflowsDialog
+          items={view.bank.items}
+          amount={view.bank.amount}
+          open={bankOpen}
+          onOpenChange={setBankOpen}
+          categories={categories}
+        />
+      ) : null}
       <CardBillDialog
         bill={bill}
         open={billOpen}

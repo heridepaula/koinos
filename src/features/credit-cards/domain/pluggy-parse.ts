@@ -35,7 +35,21 @@ const transactionSchema = z.object({
       purchaseDate: isoDay.nullish(),
     })
     .nullish(),
+  paymentData: z
+    .object({
+      payer: z.object({ documentNumber: z.object({ value: text }).nullish() }).nullish(),
+      receiver: z.object({ documentNumber: z.object({ value: text }).nullish() }).nullish(),
+    })
+    .nullish(),
 });
+
+const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "");
+
+/** Pagador e recebedor com o mesmo documento: dinheiro entre contas do titular. */
+function isSelfTransfer(data: z.infer<typeof transactionSchema>["paymentData"]): boolean {
+  const payer = digits(data?.payer?.documentNumber?.value);
+  return payer !== "" && payer === digits(data?.receiver?.documentNumber?.value);
+}
 
 const billSchema = z.object({
   id: z.string().min(1),
@@ -110,6 +124,7 @@ export function parseTransactionsPage(json: unknown): {
       installmentNumber: row.creditCardMetadata?.installmentNumber ?? null,
       totalInstallments: row.creditCardMetadata?.totalInstallments ?? null,
       purchaseDate: row.creditCardMetadata?.purchaseDate ?? null,
+      selfTransfer: isSelfTransfer(row.paymentData),
     })),
     next: next.data ?? null,
   };
