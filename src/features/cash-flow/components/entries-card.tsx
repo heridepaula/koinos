@@ -9,6 +9,7 @@ import { Sensitive } from "@/shared/components/sensitive";
 import { useTabBarAction } from "@/shared/components/tab-bar-action";
 import { actionErrorMessage } from "@/shared/lib/action-error";
 import { formatBRL, formatMonth, formatTradeDate } from "@/shared/lib/format";
+import { toIsoDate, todayTradeDate } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import {
@@ -21,11 +22,13 @@ import {
 } from "@/shared/ui/card";
 import { Spinner } from "@/shared/ui/spinner";
 import { launchRecurringAction } from "../actions";
+import { newEntryDate } from "../domain/calendar";
 import { B3_CATEGORY } from "../domain/categories";
 import type { CashEntry, CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
 import { EntryDialog } from "./entry-dialog";
+import { dividendsHref, launchedText } from "./format";
 
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   weekday: "short",
@@ -77,7 +80,10 @@ export function EntriesCard({
   );
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CashEntry | null>(null);
+  const [newDate, setNewDate] = useState("");
   const openNew = () => {
+    // No evento, nunca no render: hoje em São Paulo, ou o último dia do mês passado que está na tela.
+    setNewDate(toIsoDate(newEntryDate(view.month, todayTradeDate(new Date()))));
     setEditing(null);
     setOpen(true);
   };
@@ -88,12 +94,7 @@ export function EntriesCard({
   useTabBarAction({ label: "Novo lançamento", icon: PlusIcon, onPress: openNew });
 
   const launch = useAction(launchRecurringAction, {
-    onSuccess: ({ data }) =>
-      toast.success(
-        data?.count === 1
-          ? "1 lançamento fixo registrado."
-          : `${data?.count ?? 0} lançamentos fixos registrados.`,
-      ),
+    onSuccess: ({ data }) => toast.success(launchedText(data?.count ?? 0)),
     onError: ({ error }) => toast.error(actionErrorMessage(error)),
   });
 
@@ -138,7 +139,7 @@ export function EntriesCard({
         ) : null}
 
         <Link
-          href="/proventos"
+          href={dividendsHref(view.month)}
           className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60"
         >
           <CategoryTile icon={B3_CATEGORY.icon} group={B3_CATEGORY.group} b3 size="md" />
@@ -215,7 +216,13 @@ export function EntriesCard({
           </Button>
         ) : null}
       </CardContent>
-      <EntryDialog open={open} onOpenChange={setOpen} entry={editing} categories={categories} />
+      <EntryDialog
+        open={open}
+        onOpenChange={setOpen}
+        entry={editing}
+        defaultDate={newDate}
+        categories={categories}
+      />
     </Card>
   );
 }

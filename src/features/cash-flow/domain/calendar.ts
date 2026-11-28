@@ -1,4 +1,4 @@
-import { addMonths } from "@/shared/lib/time";
+import { addMonths, monthKeyOfTradeDate } from "@/shared/lib/time";
 import { MONTH_KEY } from "./constants";
 
 /** Dias do mês AAAA-MM. */
@@ -21,6 +21,14 @@ export function viewMonth(
 ): string {
   if (requested === null || !MONTH_KEY.test(requested)) return currentMonth;
   return requested >= startMonth && requested <= currentMonth ? requested : currentMonth;
+}
+
+/**
+ * A data de um lançamento novo: hoje no mês atual; vendo um mês passado, o último dia dele, para o
+ * lançamento cair no mês que está na tela.
+ */
+export function newEntryDate(viewedMonth: string, today: Date): Date {
+  return viewedMonth < monthKeyOfTradeDate(today) ? dayInMonth(viewedMonth, 31) : today;
 }
 
 /** Os meses do seletor: do atual ao início, do mais novo ao mais velho. */

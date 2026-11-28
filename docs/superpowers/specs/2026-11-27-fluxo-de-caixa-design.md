@@ -121,7 +121,8 @@ A escolha foi minha: o dono decidiu o comportamento e deixou o "como".
 - **Categorias próprias:** nome (até 40, único entre as visíveis, sem diferenciar maiúsculas e
   acentos das padrão), direção, grupo, ícone da lista curada (§6.3) e, numa saída, "conta fixa".
   Podem ser renomeadas e arquivadas; nunca apagadas, para nenhum lançamento perder a categoria. Até
-  60.
+  60. Uma padrão escondida não conta para o nome; mostrá-la de novo com uma própria visível do
+  mesmo nome é recusado ("renomeie ou arquive a sua antes de mostrar a padrão").
 - **Reembolso abate o gasto:** uma categoria de entrada pode ter `offsets` (a padrão Reembolso do
   convênio abate Farmácia e consultas). No saldo, ela é entrada como qualquer outra; no consumo, o
   ritmo e os índices, ela desconta do gasto daquele grupo (§5.5, §5.6).
@@ -166,7 +167,8 @@ Para cada mês `t` de `startMonth` até o mês pedido, em centavos inteiros:
   foi revisado (`reviewedThrough < mês anterior`, ou vazio). Só o mês anterior pede revisão: um mês
   mais antigo sem revisão já acumulou (o padrão), e a corrente segue certa.
 - **Sobra positiva:** um card no topo, "Outubro fechou com R$ 3.450,00 de sobra", com o custo de
-  oportunidade (§5.6) e duas escolhas:
+  oportunidade (§5.6), dizendo de onde vem o rendimento (o DY da carteira ou, sem ele, a referência
+  de 9,5% ao ano), e duas escolhas:
   - **Acumular:** marca o mês como revisado. A sobra continua no saldo e, como na spec, soma ao teto
     do mês (o ritmo diário sobe).
   - **Usar para novo aporte:** pede o valor (padrão a sobra inteira, máximo a sobra), cria um
@@ -221,14 +223,18 @@ Para cada mês `t` de `startMonth` até o mês pedido, em centavos inteiros:
 Ao lado do total de Reinvestimento do mês, a tela mostra o que a carteira registrou no mesmo mês:
 compras em dinheiro (negócios e subscrições, com taxas, a regra de `reinvestmentHistory`) menos
 vendas em dinheiro (`cashSales` da independência). Só informa; não altera nada. As compras do mês
-atual aparecem depois do extrato ou do lançamento em Transações.
+atual aparecem depois do extrato ou do lançamento em Transações. Sem Reinvestimento lançado no mês,
+e com compras ou vendas na carteira, a conferência vira uma nota no fim das saídas, como lembrete.
 
 ### 5.8 Fixos do mês passado
 
 Saídas e entradas marcadas "repete todo mês" no mês anterior viram sugestões no mês atual quando o
 dia delas chega (o dia do mês, limitado ao último dia; ex.: 31 → 30 em novembro) e ainda não há
 lançamento igual (mesma categoria, valor e descrição) no mês. Um botão "Lançar fixos (3)" cria as
-sugestões de uma vez, com a data de hoje se o dia já passou. Nada é criado sozinho.
+sugestões de uma vez, cada uma no seu dia do mês (o de vencimento, não o de hoje: com a data de
+hoje, o dia de um fixo lançado com atraso andaria para frente a cada mês). Nada é criado sozinho.
+Duas abas ao mesmo tempo: uma trava por carteira (Redis) deixa só uma lançar; a outra recebe o
+aviso.
 
 ## 6. Catálogo
 
@@ -288,7 +294,8 @@ A lista curada tem os ícones acima e mais: `wallet`, `banknote`, `bus`, `bike`,
 `coffee`, `book-open`, `music`, `gamepad-2`, `smartphone`, `sofa`, `hammer`, `droplets`, `flame`,
 `lightbulb`, `cake`, `heart`, `users`, `store`, `gem`, `school`, `hospital`, `briefcase-business`,
 `calculator`, `trending-up`. As chaves são os nomes do Lucide em kebab-case; o domínio guarda só
-a chave, e `components/category-icons.ts` mapeia para o componente.
+a chave, e `components/category-icons.ts` mapeia para o componente e para o nome em português que
+o leitor de tela anuncia no seletor de ícones (`CATEGORY_ICON_LABELS`).
 
 ## 7. Dados (MongoDB, coleções novas)
 
@@ -327,10 +334,10 @@ Span com contagens apenas: `koinos.view.entries`, `koinos.view.months`,
 
 | Action | Entrada | Regras |
 | --- | --- | --- |
-| `saveCashFlowSettingsAction` | início, teto, reserva inicial, cobertura, ocultas | Teto e reserva de 0 a R$ 10 milhões no centavo; ocultas só chaves padrão não obrigatórias. Mudar o início para depois de um lançamento existente é recusado. |
+| `saveCashFlowSettingsAction` | início, teto, reserva inicial, cobertura, ocultas, `initial` | Teto e reserva de 0 a R$ 10 milhões no centavo; ocultas só chaves padrão não obrigatórias. Mudar o início para depois de um lançamento existente é recusado. Com `initial` (o card do início) só cria: numa aba antiga, não sobrescreve a configuração. Mostrar uma padrão com o nome de uma própria visível é recusado. |
 | `saveCashFlowEntryAction` | id (editar), categoria, valor, data, descrição, recorrente | Categoria existe e não está arquivada (ao editar, a atual vale); direção pela categoria; data entre o início e hoje. Lançamento de origem `TURNOVER` pode ser editado e excluído como os outros. |
 | `deleteCashFlowEntryAction` | id | Filtro por `_id` e `portfolioId`. |
-| `launchRecurringAction` | mês | Recalcula as sugestões no servidor (§5.8) e insere só as que faltam. |
+| `launchRecurringAction` | mês | Sob a trava da carteira, recalcula as sugestões no servidor (§5.8) e insere só as que faltam. |
 | `saveCashFlowCategoryAction` | id (editar), nome, direção, grupo, ícone, fixa, arquivada | Nome único entre as visíveis; ícone da lista curada; grupo compatível com a direção. Uma categoria com lançamentos não muda de direção. |
 | `resolveTurnoverAction` | mês, escolha (`ACUMULAR` | `NOVO_APORTE` | `ENTENDI`), valor | O mês tem de ser o anterior ao atual e não revisado; o servidor refaz o replay e recusa valor acima da sobra. Atômica (§5.4). |
 
@@ -377,7 +384,7 @@ Dentro do `<Suspense>`, de cima para baixo:
 4. **Lançamentos do mês:** lista por dia (mais recente primeiro), cada linha com o azulejo do ícone,
    nome da categoria, descrição, valor (entradas em `text-gain` com "+"), selo "fixo" quando
    recorrente. A linha automática "Proventos B3" fica no topo, com a data do último extrato e o link
-   para Proventos. Clicar numa linha abre o formulário preenchido (com Excluir no rodapé). Botão
+   para Proventos, aberto no mês (`/proventos?mes=`). Clicar numa linha abre o formulário preenchido (com Excluir no rodapé). Botão
    "Lançar fixos (N)" quando houver sugestões. Estado vazio com o convite para o primeiro
    lançamento.
 5. **Para onde foi:** duas colunas (Entradas, Saídas), com os grupos, o subtotal de cada um e as
@@ -389,8 +396,9 @@ Dentro do `<Suspense>`, de cima para baixo:
 
 - **Lançamento** (`ResponsiveDialog`, folha no iPhone): `SegmentedControl` Entrada/Saída; as
   categorias como grade de azulejos (ícone e nome, agrupadas pelos grupos, um `radiogroup` navegável
-  por setas); `MoneyInput` grande; data (padrão hoje em São Paulo, no evento que abre, não no
-  render); descrição; `Switch` "Repete todo mês". Enter registra.
+  por setas); `MoneyInput` grande; data (padrão hoje em São Paulo; vendo um mês passado, o último
+  dia dele, para o lançamento cair no mês da tela; calculada no evento que abre, não no render);
+  descrição; `Switch` "Repete todo mês". Enter registra.
 - **Configurar:** os campos de §9.1, mais a lista das categorias padrão com o interruptor de
   mostrar (as obrigatórias sem interruptor) e as próprias com editar e arquivar, e "Nova categoria"
   (nome, direção, grupo, ícone numa grade, conta fixa).

@@ -51,8 +51,11 @@ const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
-/** O rascunho de quando o formulário abre: o lançamento editado ou um em branco com a data de hoje. */
-function draftOf(entry: CashEntry | null): Draft {
+/**
+ * O rascunho de quando o formulário abre: o lançamento editado ou um em branco com a data padrão
+ * (hoje, ou o último dia do mês passado na tela), calculada no evento que abre, nunca no render.
+ */
+function draftOf(entry: CashEntry | null, defaultDate: string): Draft {
   if (entry) {
     return {
       direction: entry.direction,
@@ -67,8 +70,7 @@ function draftOf(entry: CashEntry | null): Draft {
     direction: "OUT",
     category: "",
     amount: null,
-    // Hoje em São Paulo, calculado no evento que abre o formulário (nunca no render da página).
-    date: toIsoDate(todayTradeDate(new Date())),
+    date: defaultDate,
     description: "",
     recurring: false,
   };
@@ -82,15 +84,18 @@ export function EntryDialog({
   open,
   onOpenChange,
   entry,
+  defaultDate,
   categories,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entry: CashEntry | null;
+  /** AAAA-MM-DD de um lançamento novo, calculada por quem abre o formulário. */
+  defaultDate: string;
   categories: ReadonlyMap<string, CategoryDef>;
 }) {
   const formId = useId();
-  const [draft, setDraft] = useState<Draft>(() => draftOf(entry));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(entry, defaultDate));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [today, setToday] = useState<string>();
   // Ao abrir (ou trocar de lançamento), o rascunho recomeça do lançamento certo.
@@ -99,7 +104,7 @@ export function EntryDialog({
   if (key !== openedFor) {
     setOpenedFor(key);
     if (key !== null) {
-      setDraft(draftOf(entry));
+      setDraft(draftOf(entry, defaultDate));
       setErrors({});
       setToday(toIsoDate(todayTradeDate(new Date())));
     }

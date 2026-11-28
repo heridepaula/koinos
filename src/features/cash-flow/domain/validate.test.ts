@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { formatMonth } from "@/shared/lib/format";
 import { buildCategories } from "./categories";
 import type { CategoryDef } from "./types";
-import { categoryProblem, entryProblem, startMonthProblem } from "./validate";
+import {
+  categoryProblem,
+  entryProblem,
+  startedProblem,
+  startMonthProblem,
+  unhideProblem,
+} from "./validate";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const TODAY = day("2026-11-27");
@@ -108,5 +114,36 @@ describe("categoryProblem", () => {
         entriesOfCategory: 3,
       }),
     ).toBe("Essa categoria tem lançamentos: o sentido não pode mudar.");
+  });
+
+  it("o nome só precisa ser único entre as visíveis: uma padrão escondida não conta", () => {
+    expect(check({ name: "Pets", categories: buildCategories([own({})], ["pets"]) })).toBeNull();
+    expect(check({ name: "Pets" })).toBe("Já existe uma categoria com esse nome.");
+  });
+});
+
+describe("unhideProblem", () => {
+  const pets = own({ name: "Pets", group: "estilo" });
+
+  it("mostrar uma padrão com o nome de uma própria visível é recusado", () => {
+    expect(unhideProblem(buildCategories([pets], ["pets"]), [])).toBe(
+      'Já existe uma categoria própria chamada "Pets": renomeie ou arquive a sua antes de mostrar a padrão.',
+    );
+  });
+
+  it("a padrão continuar escondida, ou a própria estar arquivada, passa", () => {
+    expect(unhideProblem(buildCategories([pets], ["pets"]), ["pets"])).toBeNull();
+    const archived = own({ name: "Pets", archived: true });
+    expect(unhideProblem(buildCategories([archived], ["pets"]), [])).toBeNull();
+  });
+});
+
+describe("startedProblem", () => {
+  it("o início do controle numa aba antiga não sobrescreve a configuração", () => {
+    expect(startedProblem({ initial: true, configured: true })).toBe(
+      "O controle já foi começado, talvez em outra aba: recarregue a página.",
+    );
+    expect(startedProblem({ initial: true, configured: false })).toBeNull();
+    expect(startedProblem({ initial: false, configured: true })).toBeNull();
   });
 });

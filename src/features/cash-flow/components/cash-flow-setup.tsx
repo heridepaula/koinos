@@ -48,7 +48,7 @@ export function CashFlowSetup({ currentMonth }: { currentMonth: string }) {
         <Button
           className="w-fit"
           disabled={isPending}
-          onClick={() => execute({ ...draft, hiddenCategories: [] })}
+          onClick={() => execute({ ...draft, hiddenCategories: [], initial: true })}
         >
           {isPending ? <Spinner /> : null}
           Começar

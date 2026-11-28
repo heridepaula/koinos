@@ -64,6 +64,8 @@ export const settingsInputSchema = z.object({
   reserveStart: settingAmount,
   autoCoverDeficit: z.boolean(),
   hiddenCategories: z.array(z.string().max(40)).max(40),
+  /** Vem do card "Comece o controle": só cria, nunca sobrescreve uma configuração que já existe. */
+  initial: z.boolean().optional(),
 });
 
 export const categoryInputSchema = z

@@ -1,21 +1,35 @@
+import type { ReactNode } from "react";
 import { Sensitive } from "@/shared/components/sensitive";
 import { formatBRL, formatPercent } from "@/shared/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
-import { breakdownSide, type BreakdownSide } from "../domain/breakdown";
+import { breakdownSide, ledgerCheckSpot, type BreakdownSide } from "../domain/breakdown";
+import { B3_DIVIDENDS } from "../domain/constants";
 import type { CategoryDef, Direction } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
 
+type LedgerCheck = ConfiguredCashFlowView["ledgerCheck"];
+
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
+
+/** A conferência com a carteira (§5.7): as compras e as vendas em dinheiro que ela registrou. */
+const ledgerText = (check: LedgerCheck) => (
+  <>
+    Na carteira: compras {money(check.purchases)} − vendas {money(check.sales)}
+  </>
+);
 
 function Side({
   title,
   side,
   ledgerCheck,
+  note,
 }: {
   title: string;
   side: BreakdownSide;
-  ledgerCheck: ConfiguredCashFlowView["ledgerCheck"];
+  ledgerCheck: LedgerCheck;
+  /** Uma nota no fim do lado: a conferência, quando o mês não tem Reinvestimento lançado. */
+  note?: ReactNode;
 }) {
   return (
     <section className="grid content-start gap-4">
@@ -42,7 +56,7 @@ function Side({
                   <CategoryTile
                     icon={row.category.icon}
                     group={row.category.group}
-                    b3={row.category.key === "proventos-b3"}
+                    b3={row.category.key === B3_DIVIDENDS}
                   />
                   <span className="min-w-0 flex-1 truncate">{row.category.name}</span>
                   {row.share === null ? null : (
@@ -56,8 +70,7 @@ function Side({
                 </div>
                 {row.category.key === "reinvestimento" ? (
                   <p className="pl-9 text-footnote text-muted-foreground">
-                    Na carteira: compras {money(ledgerCheck.purchases)} − vendas{" "}
-                    {money(ledgerCheck.sales)}
+                    {ledgerText(ledgerCheck)}
                   </p>
                 ) : null}
               </li>
@@ -65,6 +78,7 @@ function Side({
           </ul>
         </div>
       ))}
+      {note ? <p className="text-footnote text-muted-foreground">{note}</p> : null}
     </section>
   );
 }
@@ -80,6 +94,11 @@ export function BreakdownCard({
   );
   const side = (direction: Direction) =>
     breakdownSide(view.cashMonth.totals, categories, direction);
+  // Sem Reinvestimento lançado, a conferência vira uma nota no fim das saídas, como lembrete.
+  const ledgerNote =
+    ledgerCheckSpot(view.ledgerCheck) === "note" ? (
+      <>Nenhum Reinvestimento lançado neste mês. {ledgerText(view.ledgerCheck)}.</>
+    ) : undefined;
   return (
     <Card>
       <CardHeader>
@@ -92,7 +111,12 @@ export function BreakdownCard({
       <CardContent className="@container">
         <div className="grid gap-8 @min-[720px]:grid-cols-2">
           <Side title="Entradas" side={side("IN")} ledgerCheck={view.ledgerCheck} />
-          <Side title="Saídas" side={side("OUT")} ledgerCheck={view.ledgerCheck} />
+          <Side
+            title="Saídas"
+            side={side("OUT")}
+            ledgerCheck={view.ledgerCheck}
+            note={ledgerNote}
+          />
         </div>
       </CardContent>
     </Card>

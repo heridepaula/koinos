@@ -50,7 +50,9 @@ async function CashFlowContent({
           className="max-md:hidden"
         />
       </div>
-      {view.turnover ? <TurnoverCard turnover={view.turnover} /> : null}
+      {view.turnover ? (
+        <TurnoverCard turnover={view.turnover} yieldSource={view.yieldSource} />
+      ) : null}
       <CashFlowSummaryCards view={view} />
       {/* Só o que a lista usa vai para o navegador. */}
       <EntriesCard

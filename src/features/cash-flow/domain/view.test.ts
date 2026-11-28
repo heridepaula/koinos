@@ -93,18 +93,29 @@ describe("buildCashFlowView", () => {
   });
 
   it("custo de oportunidade só com sobra acumulada", () => {
-    const september = view({ requestedMonth: "2026-09", monthlyYield: 0.01 });
+    const dy = { rate: 0.01, source: "dy" } as const;
+    const september = view({ requestedMonth: "2026-09", monthlyYield: dy });
     expect(september).toMatchObject({ opportunity: null, needsYield: false });
     const small = {
       settings: { ...SETTINGS, startMonth: "2026-10" },
       entries: [entry("salario-pj", 1_000, "2026-10-05", "IN")],
     };
-    expect(view({ ...small, monthlyYield: 0.01 }).opportunity).toBe(10);
-    expect(view({ ...small, monthlyYield: 0.01 }).turnover?.opportunity).toBe(10);
+    expect(view({ ...small, monthlyYield: dy }).opportunity).toBe(10);
+    expect(view({ ...small, monthlyYield: dy }).turnover?.opportunity).toBe(10);
     expect(view({ ...small, monthlyYield: null })).toMatchObject({
       opportunity: null,
       needsYield: true,
     });
+  });
+
+  it("a origem do rendimento vai para a tela, para o texto não chamar a referência de DY", () => {
+    const small = {
+      settings: { ...SETTINGS, startMonth: "2026-10" },
+      entries: [entry("salario-pj", 1_000, "2026-10-05", "IN")],
+    };
+    const reference = { rate: 0.095 / 12, source: "reference" } as const;
+    expect(view({ ...small, monthlyYield: reference }).yieldSource).toBe("reference");
+    expect(view({ ...small, monthlyYield: null }).yieldSource).toBeNull();
   });
 
   it("a linha dos proventos da B3", () => {

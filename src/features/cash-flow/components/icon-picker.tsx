@@ -1,7 +1,7 @@
 import { cn } from "@/shared/lib/utils";
 import { CATEGORY_ICON_KEYS, type CategoryIconKey } from "../domain/icon-keys";
 import type { CategoryGroup } from "../domain/types";
-import { CATEGORY_ICONS, GROUP_TILE } from "./category-icons";
+import { CATEGORY_ICON_LABELS, CATEGORY_ICONS, GROUP_TILE } from "./category-icons";
 
 // Só usado dentro do formulário da categoria (cliente): sem "use client" próprio.
 
@@ -25,7 +25,7 @@ export function IconPicker({
         return (
           <label
             key={key}
-            title={key}
+            title={CATEGORY_ICON_LABELS[key]}
             className={cn(
               "flex aspect-square cursor-pointer items-center justify-center rounded-xl border border-border/70 transition-colors",
               "hover:bg-muted/60 has-[:checked]:border-primary has-[:checked]:bg-primary/8",
@@ -39,7 +39,7 @@ export function IconPicker({
               checked={value === key}
               onChange={() => onChange(key)}
               className="sr-only"
-              aria-label={key}
+              aria-label={CATEGORY_ICON_LABELS[key]}
             />
             <span className={cn("tile size-8 rounded-md", GROUP_TILE[group])}>
               <Icon className="size-4" aria-hidden="true" />

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { ActionError, authActionClient } from "@/features/auth/server";
+import { withLock } from "@/shared/db/lock";
 import { formatMonth } from "@/shared/lib/format";
 import {
   addMonths,
@@ -14,7 +15,13 @@ import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
 import { recurringSuggestions } from "./domain/recurring";
 import { maxTurnoverAporte, pendingTurnover } from "./domain/turnover";
 import type { CashEntry } from "./domain/types";
-import { categoryProblem, entryProblem, startMonthProblem } from "./domain/validate";
+import {
+  categoryProblem,
+  entryProblem,
+  startedProblem,
+  startMonthProblem,
+  unhideProblem,
+} from "./domain/validate";
 import { replayCashFlow } from "./domain/view";
 import {
   categoryInputSchema,
@@ -61,19 +68,21 @@ export const saveCashFlowSettingsAction = authActionClient
   .inputSchema(settingsInputSchema)
   .action(async ({ parsedInput, ctx }) => {
     const { portfolioId } = ctx.tenant;
-    const entries = await listCashFlowEntries(portfolioId);
-    const problem = startMonthProblem(
-      parsedInput.startMonth,
-      earliestMonth(entries),
-      currentMonthKey(new Date()),
+    const { initial = false, ...input } = parsedInput;
+    const [current, entries, customs] = await Promise.all([
+      findCashFlowSettings(portfolioId),
+      listCashFlowEntries(portfolioId),
+      listCustomCategories(portfolioId),
+    ]);
+    const hiddenCategories = [...new Set(input.hiddenCategories)].filter((key) =>
+      HIDEABLE.has(key),
     );
+    const problem =
+      startedProblem({ initial, configured: current !== null }) ??
+      startMonthProblem(input.startMonth, earliestMonth(entries), currentMonthKey(new Date())) ??
+      unhideProblem(buildCategories(customs, hiddenCategories), hiddenCategories);
     if (problem) throw new ActionError(problem);
-    await saveCashFlowSettings(portfolioId, {
-      ...parsedInput,
-      hiddenCategories: [...new Set(parsedInput.hiddenCategories)].filter((key) =>
-        HIDEABLE.has(key),
-      ),
-    });
+    await saveCashFlowSettings(portfolioId, { ...input, hiddenCategories });
     refresh();
     return { ok: true as const };
   });
@@ -143,27 +152,35 @@ export const launchRecurringAction = authActionClient
     const now = new Date();
     const month = currentMonthKey(now);
     if (parsedInput.month !== month) throw new ActionError("Só lançamentos do mês atual.");
-    const [settings, entries, customs] = await Promise.all([
-      findCashFlowSettings(portfolioId),
-      listCashFlowEntries(portfolioId),
-      listCustomCategories(portfolioId),
-    ]);
-    if (!settings) throw new ActionError(NOT_CONFIGURED);
-    const ofMonth = (key: string) =>
-      entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
-    const suggestions = recurringSuggestions({
-      previous: ofMonth(addMonths(month, -1)),
-      current: ofMonth(month),
-      month,
-      today: todayTradeDate(now),
-      categories: buildCategories(customs, settings.hiddenCategories),
+    // Duas abas ao mesmo tempo: só uma passa pela trava; a outra recebe o aviso e, tentando de
+    // novo, refaz as sugestões, que já não têm o que lançar.
+    const count = await withLock(`cash-flow-fixos:${portfolioId}`, 30_000, async () => {
+      const [settings, entries, customs] = await Promise.all([
+        findCashFlowSettings(portfolioId),
+        listCashFlowEntries(portfolioId),
+        listCustomCategories(portfolioId),
+      ]);
+      if (!settings) throw new ActionError(NOT_CONFIGURED);
+      const ofMonth = (key: string) =>
+        entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
+      const suggestions = recurringSuggestions({
+        previous: ofMonth(addMonths(month, -1)),
+        current: ofMonth(month),
+        month,
+        today: todayTradeDate(now),
+        categories: buildCategories(customs, settings.hiddenCategories),
+      });
+      await insertCashFlowEntries(
+        portfolioId,
+        suggestions.map((suggestion) => ({ ...suggestion, recurring: true })),
+      );
+      return suggestions.length;
     });
-    await insertCashFlowEntries(
-      portfolioId,
-      suggestions.map((suggestion) => ({ ...suggestion, recurring: true })),
-    );
+    if (count === null) {
+      throw new ActionError("Os fixos já estão sendo lançados em outra aba: tente de novo.");
+    }
     refresh();
-    return { count: suggestions.length };
+    return { count };
   });
 
 /** Cria uma categoria própria ou edita uma (com `id`): nome, sentido, grupo, ícone, fixa, arquivada. */

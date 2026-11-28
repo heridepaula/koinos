@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_GROUPS } from "../domain/categories";
 import { CATEGORY_ICON_KEYS } from "../domain/icon-keys";
-import { B3_TILE, CATEGORY_ICONS, GROUP_TILE } from "./category-icons";
+import { B3_TILE, CATEGORY_ICON_LABELS, CATEGORY_ICONS, GROUP_TILE } from "./category-icons";
 
 describe("CATEGORY_ICONS", () => {
   it("toda chave da lista curada tem um componente", () => {
     for (const key of CATEGORY_ICON_KEYS) {
       expect(CATEGORY_ICONS[key], key).toBeDefined();
     }
+  });
+});
+
+describe("CATEGORY_ICON_LABELS", () => {
+  it("todo ícone tem um nome em português para o leitor de tela, sem repetir", () => {
+    const labels = CATEGORY_ICON_KEYS.map((key) => CATEGORY_ICON_LABELS[key]);
+    for (const [index, label] of labels.entries()) {
+      expect(label, CATEGORY_ICON_KEYS[index]).toMatch(/^\p{Lu}[\p{L} ,-]+$/u);
+    }
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });
 

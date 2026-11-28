@@ -1,4 +1,4 @@
-import { cashSales } from "@/features/independence";
+import { cashSales, type YieldSource } from "@/features/independence";
 import { monthPurchases } from "@/features/portfolio";
 import type { LedgerEntry } from "@/features/transactions";
 import { addMonths, currentMonthKey, monthKeyOfTradeDate, todayTradeDate } from "@/shared/lib/time";
@@ -33,6 +33,8 @@ export type ConfiguredCashFlowView = {
   turnover: (PendingTurnover & { opportunity: number | null }) | null;
   /** O que a sobra que chegou ao mês renderia por mês se aportada. */
   opportunity: number | null;
+  /** De onde veio o rendimento do custo de oportunidade: o DY da carteira ou a referência. */
+  yieldSource: YieldSource | null;
   /** Os lançamentos do mês visto, do mais novo ao mais velho. */
   entries: CashEntry[];
   b3: { amount: number; count: number; asOf: Date | null };
@@ -89,8 +91,8 @@ export function buildCashFlowView(input: {
   dividends: readonly DividendCredit[];
   ledger: readonly LedgerEntry[];
   forecastAsOf: Date | null;
-  /** O rendimento mensal da carteira (o DY ÷ 12); nulo enquanto não foi buscado. */
-  monthlyYield: number | null;
+  /** O rendimento mensal da carteira (o DY ÷ 12, ou a referência sem DY); nulo enquanto não foi buscado. */
+  monthlyYield: { rate: number; source: YieldSource } | null;
 }): ConfiguredCashFlowView {
   const { settings } = input;
   const today = todayTradeDate(input.now);
@@ -111,7 +113,7 @@ export function buildCashFlowView(input: {
       })
     : null;
   const yieldOn = (amount: number) =>
-    input.monthlyYield === null ? null : opportunityCost(amount, input.monthlyYield);
+    input.monthlyYield === null ? null : opportunityCost(amount, input.monthlyYield.rate);
 
   const purchases = monthPurchases(input.ledger, month).reduce(
     (sum, item) => sum + toCents(item.total),
@@ -150,6 +152,7 @@ export function buildCashFlowView(input: {
       ? { ...pending, opportunity: pending.kind === "SURPLUS" ? yieldOn(pending.carryOut) : null }
       : null,
     opportunity: cashMonth.carryIn > 0 ? yieldOn(cashMonth.carryIn) : null,
+    yieldSource: input.monthlyYield?.source ?? null,
     entries,
     b3: { amount: cashMonth.b3Dividends, count: cashMonth.b3Count, asOf: input.forecastAsOf },
     ledgerCheck: {

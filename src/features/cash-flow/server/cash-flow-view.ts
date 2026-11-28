@@ -41,7 +41,7 @@ export const getCashFlowView = cache(
       const snapshot = await getPortfolioSnapshot("TODOS");
       return buildCashFlowView({
         ...input,
-        monthlyYield: monthlyYieldOf(snapshot.summary.dy12m).rate,
+        monthlyYield: monthlyYieldOf(snapshot.summary.dy12m),
       });
     },
     (view) => ({

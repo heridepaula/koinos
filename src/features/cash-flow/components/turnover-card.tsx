@@ -22,10 +22,14 @@ import {
   ResponsiveDialogTitle,
 } from "@/shared/ui/responsive-dialog";
 import { Spinner } from "@/shared/ui/spinner";
+import type { YieldSource } from "@/features/independence";
 import { resolveTurnoverAction } from "../actions";
 import type { PendingTurnover } from "../domain/turnover";
+import { turnoverMonthName, yieldPhrase } from "./format";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
+
+type Choice = "ACUMULAR" | "NOVO_APORTE" | "ENTENDI";
 
 /**
  * A virada do mês anterior (spec §5.4), no topo do mês atual e sem travar a tela. Com sobra:
@@ -34,13 +38,21 @@ const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
  */
 export function TurnoverCard({
   turnover,
+  yieldSource,
 }: {
   turnover: PendingTurnover & { opportunity: number | null };
+  /** De onde veio o rendimento do custo de oportunidade; nulo quando não foi buscado. */
+  yieldSource: YieldSource | null;
 }) {
   const router = useRouter();
+  /** "Outubro": começa as frases. No meio delas, o mês abreviado com o ano. */
+  const name = turnoverMonthName(turnover.month);
+  const label = formatMonth(turnover.month);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState<number | null>(turnover.carryOut);
   const [error, setError] = useState<string>();
+  // A escolha em andamento: o indicador de carregando fica só no botão que foi tocado.
+  const [choice, setChoice] = useState<Choice | null>(null);
   const { execute, isPending } = useAction(resolveTurnoverAction, {
     onSuccess: ({ data }) => {
       if (data?.amount) {
@@ -48,12 +60,16 @@ export function TurnoverCard({
         setOpen(false);
         router.push(`/recomendacoes?valor=${data.amount}`);
       } else {
-        toast.success(`${formatMonth(turnover.month)} fechado.`);
+        toast.success(`${name} fechado.`);
       }
     },
     onError: ({ error: failure }) => toast.error(actionErrorMessage(failure)),
   });
-  const label = formatMonth(turnover.month);
+  const resolve = (next: Choice, value?: number) => {
+    setChoice(next);
+    execute({ month: turnover.month, choice: next, amount: value });
+  };
+  const pending = (which: Choice) => isPending && choice === which;
 
   function confirmAporte(event: React.FormEvent) {
     event.preventDefault();
@@ -66,7 +82,7 @@ export function TurnoverCard({
       return;
     }
     setError(undefined);
-    execute({ month: turnover.month, choice: "NOVO_APORTE", amount });
+    resolve("NOVO_APORTE", amount);
   }
 
   const surplus = turnover.kind === "SURPLUS";
@@ -79,10 +95,10 @@ export function TurnoverCard({
           </span>
           {surplus ? (
             <span>
-              {label} fechou com {money(turnover.carryOut)} de sobra
+              {name} fechou com {money(turnover.carryOut)} de sobra
             </span>
           ) : (
-            <span>{label} fechou no vermelho</span>
+            <span>{name} fechou no vermelho</span>
           )}
         </CardTitle>
         <CardDescription>
@@ -92,9 +108,12 @@ export function TurnoverCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {surplus && turnover.opportunity !== null && turnover.opportunity > 0 ? (
+        {surplus &&
+        yieldSource !== null &&
+        turnover.opportunity !== null &&
+        turnover.opportunity > 0 ? (
           <p className="text-sm">
-            Aportada, renderia ≈ {money(turnover.opportunity)} por mês pelo DY da carteira.
+            Aportada, renderia ≈ {money(turnover.opportunity)} por mês {yieldPhrase(yieldSource)}.
           </p>
         ) : null}
         {!surplus ? (
@@ -123,22 +142,14 @@ export function TurnoverCard({
               >
                 Usar para novo aporte
               </Button>
-              <Button
-                variant="outline"
-                disabled={isPending}
-                onClick={() => execute({ month: turnover.month, choice: "ACUMULAR" })}
-              >
-                {isPending && !open ? <Spinner /> : null}
+              <Button variant="outline" disabled={isPending} onClick={() => resolve("ACUMULAR")}>
+                {pending("ACUMULAR") ? <Spinner /> : null}
                 Acumular
               </Button>
             </>
           ) : (
-            <Button
-              variant="outline"
-              disabled={isPending}
-              onClick={() => execute({ month: turnover.month, choice: "ENTENDI" })}
-            >
-              {isPending ? <Spinner /> : null}
+            <Button variant="outline" disabled={isPending} onClick={() => resolve("ENTENDI")}>
+              {pending("ENTENDI") ? <Spinner /> : null}
               Entendi
             </Button>
           )}
@@ -171,7 +182,7 @@ export function TurnoverCard({
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter>
             <Button type="submit" form="turnover-aporte" disabled={isPending}>
-              {isPending ? <Spinner /> : null}
+              {pending("NOVO_APORTE") ? <Spinner /> : null}
               Aportar
             </Button>
           </ResponsiveDialogFooter>

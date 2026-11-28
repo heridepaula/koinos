@@ -52,9 +52,13 @@ export function categoryProblem(input: {
   entriesOfCategory: number;
 }): string | null {
   const name = normalizeName(input.name);
+  // Único entre as visíveis (§5.1): uma padrão escondida ou uma própria arquivada não contam.
   const clash = [...input.categories.values()].some(
     (category) =>
-      category.key !== input.id && !category.archived && normalizeName(category.name) === name,
+      category.key !== input.id &&
+      !category.archived &&
+      !category.hidden &&
+      normalizeName(category.name) === name,
   );
   if (clash) return "Já existe uma categoria com esse nome.";
   if (input.id === null && input.customCount >= CUSTOM_CATEGORIES_MAX) {
@@ -65,4 +69,34 @@ export function categoryProblem(input: {
     return "Essa categoria tem lançamentos: o sentido não pode mudar.";
   }
   return null;
+}
+
+/**
+ * Mostrar de novo uma padrão não pode repetir o nome de uma própria visível: o nome é único entre
+ * as visíveis (§5.1), e a própria pode ter sido criada enquanto a padrão estava escondida.
+ */
+export function unhideProblem(
+  categories: ReadonlyMap<string, CategoryDef>,
+  hidden: readonly string[],
+): string | null {
+  const stillHidden = new Set(hidden);
+  const customs = [...categories.values()].filter(
+    (category) => category.custom && !category.archived,
+  );
+  for (const category of categories.values()) {
+    if (category.custom || stillHidden.has(category.key)) continue;
+    const name = normalizeName(category.name);
+    const clash = customs.find((custom) => normalizeName(custom.name) === name);
+    if (clash) {
+      return `Já existe uma categoria própria chamada "${clash.name}": renomeie ou arquive a sua antes de mostrar a padrão.`;
+    }
+  }
+  return null;
+}
+
+/** O card "Comece o controle" só cria: numa aba antiga, ele não sobrescreve a configuração. */
+export function startedProblem(input: { initial: boolean; configured: boolean }): string | null {
+  return input.initial && input.configured
+    ? "O controle já foi começado, talvez em outra aba: recarregue a página."
+    : null;
 }

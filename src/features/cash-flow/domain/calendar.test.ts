@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayInMonth, daysInMonth, monthOptions, viewMonth } from "./calendar";
+import { dayInMonth, daysInMonth, monthOptions, newEntryDate, viewMonth } from "./calendar";
 
 describe("daysInMonth", () => {
   it("conta os dias do mês, com o fevereiro bissexto", () => {
@@ -32,5 +32,18 @@ describe("viewMonth", () => {
 describe("monthOptions", () => {
   it("os meses do controle, do mais novo ao mais velho", () => {
     expect(monthOptions("2026-09", "2026-11")).toEqual(["2026-11", "2026-10", "2026-09"]);
+  });
+});
+
+describe("newEntryDate", () => {
+  const today = new Date("2026-11-28T00:00:00.000Z");
+
+  it("no mês atual, hoje", () => {
+    expect(newEntryDate("2026-11", today).toISOString()).toBe("2026-11-28T00:00:00.000Z");
+  });
+
+  it("vendo um mês passado, o último dia dele, para o lançamento cair no mês da tela", () => {
+    expect(newEntryDate("2026-10", today).toISOString()).toBe("2026-10-31T00:00:00.000Z");
+    expect(newEntryDate("2026-02", today).toISOString()).toBe("2026-02-28T00:00:00.000Z");
   });
 });

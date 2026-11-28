@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PACE_LABELS, paceTone, ratioText, reserveMonthsText, startMonthChoices } from "./format";
+import {
+  dividendsHref,
+  launchedText,
+  PACE_LABELS,
+  paceTone,
+  ratioText,
+  reserveMonthsText,
+  startMonthChoices,
+  turnoverMonthName,
+  yieldPhrase,
+} from "./format";
 
 describe("os textos da tela", () => {
   it("o selo do ritmo e o tom dele", () => {
@@ -37,5 +47,27 @@ describe("startMonthChoices", () => {
   it("mantém o início salvo quando ele é mais antigo", () => {
     expect(startMonthChoices("2026-11", "2023-05").at(-1)).toBe("2023-05");
     expect(startMonthChoices("2026-11", "2026-09")).toHaveLength(24);
+  });
+});
+
+describe("os textos da virada e dos fixos", () => {
+  it("o mês da virada por extenso, com maiúscula: começa a frase", () => {
+    expect(turnoverMonthName("2026-10")).toBe("Outubro");
+    expect(turnoverMonthName("2026-03")).toBe("Março");
+  });
+
+  it("de onde vem o rendimento do custo de oportunidade", () => {
+    expect(yieldPhrase("dy")).toBe("pelo DY da carteira");
+    expect(yieldPhrase("reference")).toBe("pelo rendimento de referência de 9,5% ao ano");
+  });
+
+  it("o aviso do Lançar fixos, com nada lançado numa aba antiga", () => {
+    expect(launchedText(0)).toBe("Os fixos deste mês já estavam lançados.");
+    expect(launchedText(1)).toBe("1 lançamento fixo registrado.");
+    expect(launchedText(3)).toBe("3 lançamentos fixos registrados.");
+  });
+
+  it("os proventos do mês, na página de Proventos", () => {
+    expect(dividendsHref("2026-10")).toBe("/proventos?mes=2026-10");
   });
 });

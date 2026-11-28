@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTradeDate } from "@/shared/lib/time";
-import { breakdownSide } from "./breakdown";
+import { breakdownSide, ledgerCheckSpot } from "./breakdown";
 import { cashFlowMonths } from "./cash-month";
 import { buildCategories } from "./categories";
 import type { CashEntry } from "./types";
@@ -95,5 +95,15 @@ describe("breakdownSide", () => {
     expect(outflows.groups.filter((group) => group.counted).map((group) => group.total)).toEqual([
       3_000, 5_000,
     ]);
+  });
+});
+
+describe("ledgerCheckSpot", () => {
+  it("sob o Reinvestimento lançado; sem ele, uma nota quando a carteira registrou algo", () => {
+    expect(ledgerCheckSpot({ purchases: 5_000, sales: 0, reinvested: 5_000 })).toBe("row");
+    expect(ledgerCheckSpot({ purchases: 0, sales: 0, reinvested: 100 })).toBe("row");
+    expect(ledgerCheckSpot({ purchases: 5_000, sales: 0, reinvested: 0 })).toBe("note");
+    expect(ledgerCheckSpot({ purchases: 0, sales: 800, reinvested: 0 })).toBe("note");
+    expect(ledgerCheckSpot({ purchases: 0, sales: 0, reinvested: 0 })).toBeNull();
   });
 });

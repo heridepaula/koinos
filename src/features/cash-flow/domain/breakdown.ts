@@ -33,6 +33,19 @@ export type BreakdownSide = {
 
 const counts = (group: CategoryGroup) => group !== "reserva";
 
+/**
+ * Onde a conferência com a carteira aparece (§5.7): sob o Reinvestimento lançado ou, sem ele, numa
+ * nota quando a carteira registrou compras ou vendas no mês; nula sem nada a conferir.
+ */
+export function ledgerCheckSpot(check: {
+  purchases: number;
+  sales: number;
+  reinvested: number;
+}): "row" | "note" | null {
+  if (check.reinvested > 0) return "row";
+  return check.purchases > 0 || check.sales > 0 ? "note" : null;
+}
+
 export function breakdownSide(
   totals: readonly CategoryTotal[],
   categories: ReadonlyMap<string, CategoryDef>,
