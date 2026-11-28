@@ -6,6 +6,7 @@ import {
   CashFlowSetup,
   CashFlowSummaryCards,
   EntriesCard,
+  SettingsDialog,
   TurnoverCard,
 } from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
@@ -41,6 +42,13 @@ async function CashFlowContent({
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthPicker month={view.month} months={view.months} />
+        {/* No iPhone, o Configurar fica no fim da página. */}
+        <SettingsDialog
+          settings={view.settings}
+          categories={view.categories}
+          currentMonth={view.currentMonth}
+          className="max-md:hidden"
+        />
       </div>
       {view.turnover ? <TurnoverCard turnover={view.turnover} /> : null}
       <CashFlowSummaryCards view={view} />
@@ -56,6 +64,12 @@ async function CashFlowContent({
         }}
       />
       <BreakdownCard view={view} />
+      <SettingsDialog
+        settings={view.settings}
+        categories={view.categories}
+        currentMonth={view.currentMonth}
+        className="w-full md:hidden"
+      />
     </div>
   );
 }

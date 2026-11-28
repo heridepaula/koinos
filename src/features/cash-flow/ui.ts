@@ -4,3 +4,4 @@ export { CashFlowSummaryCards } from "./components/summary-cards";
 export { EntriesCard } from "./components/entries-card";
 export { BreakdownCard } from "./components/breakdown-card";
 export { TurnoverCard } from "./components/turnover-card";
+export { SettingsDialog } from "./components/settings-dialog";
