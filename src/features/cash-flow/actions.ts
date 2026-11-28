@@ -1,0 +1,266 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { ActionError, authActionClient } from "@/features/auth/server";
+import { formatMonth } from "@/shared/lib/format";
+import {
+  addMonths,
+  currentMonthKey,
+  monthKeyOfTradeDate,
+  parseTradeDate,
+  todayTradeDate,
+} from "@/shared/lib/time";
+import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
+import { recurringSuggestions } from "./domain/recurring";
+import { maxTurnoverAporte, pendingTurnover } from "./domain/turnover";
+import type { CashEntry } from "./domain/types";
+import { categoryProblem, entryProblem, startMonthProblem } from "./domain/validate";
+import { replayCashFlow } from "./domain/view";
+import {
+  categoryInputSchema,
+  deleteEntrySchema,
+  entryInputSchema,
+  launchRecurringSchema,
+  settingsInputSchema,
+  turnoverInputSchema,
+} from "./schemas";
+import {
+  applyTurnoverAporte,
+  countEntriesOfCategory,
+  deleteCashFlowEntry,
+  findCashFlowSettings,
+  insertCashFlowEntries,
+  insertCustomCategory,
+  listCashFlowEntries,
+  listCustomCategories,
+  markTurnoverReviewed,
+  saveCashFlowSettings,
+  updateCashFlowEntry,
+  updateCustomCategory,
+} from "./server/cash-flow-repo";
+import { loadCashFlowState } from "./server/cash-flow-state";
+
+// As escritas do fluxo de caixa (spec §8.2). Toda regra que depende do que está gravado é refeita
+// aqui, no servidor, com o estado lido na hora.
+
+const NOT_CONFIGURED = "Configure o fluxo de caixa primeiro.";
+const ALREADY_CLOSED = "Esse mês já foi fechado.";
+
+/** As padrão que o dono pode esconder (as obrigatórias, não). */
+const HIDEABLE = new Set(DEFAULT_CATEGORIES.filter((c) => !c.required).map((c) => c.key));
+
+const earliestMonth = (entries: readonly CashEntry[]) =>
+  entries.reduce<string | null>((earliest, entry) => {
+    const month = monthKeyOfTradeDate(entry.date);
+    return earliest === null || month < earliest ? month : earliest;
+  }, null);
+
+/** Cria ou atualiza a configuração (início, teto, reserva, cobertura e categorias escondidas). */
+export const saveCashFlowSettingsAction = authActionClient
+  .metadata({ actionName: "saveCashFlowSettings" })
+  .inputSchema(settingsInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const entries = await listCashFlowEntries(portfolioId);
+    const problem = startMonthProblem(
+      parsedInput.startMonth,
+      earliestMonth(entries),
+      currentMonthKey(new Date()),
+    );
+    if (problem) throw new ActionError(problem);
+    await saveCashFlowSettings(portfolioId, {
+      ...parsedInput,
+      hiddenCategories: [...new Set(parsedInput.hiddenCategories)].filter((key) =>
+        HIDEABLE.has(key),
+      ),
+    });
+    refresh();
+    return { ok: true as const };
+  });
+
+/** Registra um lançamento novo ou edita um existente (com `id`). */
+export const saveCashFlowEntryAction = authActionClient
+  .metadata({ actionName: "saveCashFlowEntry" })
+  .inputSchema(entryInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const [settings, entries, customs] = await Promise.all([
+      findCashFlowSettings(portfolioId),
+      listCashFlowEntries(portfolioId),
+      listCustomCategories(portfolioId),
+    ]);
+    if (!settings) throw new ActionError(NOT_CONFIGURED);
+    const existing = parsedInput.id
+      ? entries.find((entry) => entry.id === parsedInput.id)
+      : undefined;
+    if (parsedInput.id && !existing) throw new ActionError("Lançamento não encontrado.");
+    const categories = buildCategories(customs, settings.hiddenCategories);
+    const category = categories.get(parsedInput.category);
+    const date = parseTradeDate(parsedInput.date);
+    const problem = entryProblem({
+      category,
+      keepCategory: existing?.category ?? null,
+      date,
+      startMonth: settings.startMonth,
+      today: todayTradeDate(new Date()),
+    });
+    if (problem || !category) throw new ActionError(problem ?? "Categoria não encontrada.");
+    const entry = {
+      direction: category.direction,
+      category: category.key,
+      amount: parsedInput.amount,
+      date,
+      description: parsedInput.description,
+      recurring: parsedInput.recurring,
+    };
+    if (existing) {
+      const updated = await updateCashFlowEntry(portfolioId, existing.id, entry);
+      if (!updated) throw new ActionError("Lançamento não encontrado.");
+    } else {
+      await insertCashFlowEntries(portfolioId, [entry]);
+    }
+    refresh();
+    return { ok: true as const };
+  });
+
+/** Exclui um lançamento desta carteira. */
+export const deleteCashFlowEntryAction = authActionClient
+  .metadata({ actionName: "deleteCashFlowEntry" })
+  .inputSchema(deleteEntrySchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const deleted = await deleteCashFlowEntry(ctx.tenant.portfolioId, parsedInput.id);
+    if (!deleted) throw new ActionError("Lançamento não encontrado.");
+    refresh();
+    return { ok: true as const };
+  });
+
+/** Lança de uma vez os fixos do mês passado cujo dia já chegou (§5.8). */
+export const launchRecurringAction = authActionClient
+  .metadata({ actionName: "launchRecurring", traceInput: ["month"] })
+  .inputSchema(launchRecurringSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const now = new Date();
+    const month = currentMonthKey(now);
+    if (parsedInput.month !== month) throw new ActionError("Só lançamentos do mês atual.");
+    const [settings, entries, customs] = await Promise.all([
+      findCashFlowSettings(portfolioId),
+      listCashFlowEntries(portfolioId),
+      listCustomCategories(portfolioId),
+    ]);
+    if (!settings) throw new ActionError(NOT_CONFIGURED);
+    const ofMonth = (key: string) =>
+      entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
+    const suggestions = recurringSuggestions({
+      previous: ofMonth(addMonths(month, -1)),
+      current: ofMonth(month),
+      month,
+      today: todayTradeDate(now),
+      categories: buildCategories(customs, settings.hiddenCategories),
+    });
+    await insertCashFlowEntries(
+      portfolioId,
+      suggestions.map((suggestion) => ({ ...suggestion, recurring: true })),
+    );
+    refresh();
+    return { count: suggestions.length };
+  });
+
+/** Cria uma categoria própria ou edita uma (com `id`): nome, sentido, grupo, ícone, fixa, arquivada. */
+export const saveCashFlowCategoryAction = authActionClient
+  .metadata({ actionName: "saveCashFlowCategory" })
+  .inputSchema(categoryInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const [settings, customs] = await Promise.all([
+      findCashFlowSettings(portfolioId),
+      listCustomCategories(portfolioId),
+    ]);
+    if (!settings) throw new ActionError(NOT_CONFIGURED);
+    const categories = buildCategories(customs, settings.hiddenCategories);
+    const id = parsedInput.id ?? null;
+    if (id !== null && !categories.get(id)?.custom) {
+      throw new ActionError("Categoria não encontrada.");
+    }
+    const entriesOfCategory = id === null ? 0 : await countEntriesOfCategory(portfolioId, id);
+    const problem = categoryProblem({
+      id,
+      name: parsedInput.name,
+      direction: parsedInput.direction,
+      categories,
+      customCount: customs.length,
+      entriesOfCategory,
+    });
+    if (problem) throw new ActionError(problem);
+    const input = {
+      name: parsedInput.name,
+      direction: parsedInput.direction,
+      group: parsedInput.group,
+      icon: parsedInput.icon,
+      fixed: parsedInput.fixed,
+      archived: parsedInput.archived,
+    };
+    let key: string;
+    if (id === null) {
+      key = await insertCustomCategory(portfolioId, input);
+    } else {
+      if (!(await updateCustomCategory(portfolioId, id, input))) {
+        throw new ActionError("Categoria não encontrada.");
+      }
+      key = id;
+    }
+    refresh();
+    return { key };
+  });
+
+/**
+ * A virada do mês anterior (§5.4): acumular a sobra, usá-la num novo aporte (um lançamento de
+ * Reinvestimento, gravado com a decisão numa transação) ou dar ciência de um déficit.
+ */
+export const resolveTurnoverAction = authActionClient
+  .metadata({ actionName: "resolveTurnover", traceInput: ["month"] })
+  .inputSchema(turnoverInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const now = new Date();
+    const state = await loadCashFlowState(ctx.tenant);
+    if (!state.settings) throw new ActionError(NOT_CONFIGURED);
+    const { months, currentMonth, startMonth } = replayCashFlow({
+      now,
+      settings: state.settings,
+      entries: state.entries,
+      customCategories: state.customCategories,
+      dividends: state.dividends,
+    });
+    const pending = pendingTurnover({
+      months,
+      currentMonth,
+      startMonth,
+      reviewedThrough: state.settings.reviewedThrough,
+    });
+    if (!pending || pending.month !== parsedInput.month) throw new ActionError(ALREADY_CLOSED);
+
+    if (parsedInput.choice === "NOVO_APORTE") {
+      const amount = parsedInput.amount ?? 0;
+      if (pending.kind !== "SURPLUS" || amount > maxTurnoverAporte(pending)) {
+        throw new ActionError(`O valor passa da sobra de ${formatMonth(pending.month)}.`);
+      }
+      const applied = await applyTurnoverAporte(portfolioId, pending.month, {
+        direction: "OUT",
+        category: "reinvestimento",
+        amount,
+        date: todayTradeDate(now),
+        description: `Sobra de ${formatMonth(pending.month)}`,
+        recurring: false,
+      });
+      if (!applied) throw new ActionError(ALREADY_CLOSED);
+      refresh();
+      return { amount };
+    }
+
+    if (!(await markTurnoverReviewed(portfolioId, pending.month))) {
+      throw new ActionError(ALREADY_CLOSED);
+    }
+    refresh();
+    return { amount: null };
+  });
