@@ -279,6 +279,18 @@ export const GROUP_LABELS: Record<CategoryGroup, string> = {
   investimento: "Investimento",
 };
 
+/** Todos os grupos, para validar uma entrada. */
+export const CATEGORY_GROUPS = [
+  "trabalho",
+  "passiva",
+  "reembolso",
+  "eventual",
+  "reserva",
+  "essencial",
+  "estilo",
+  "investimento",
+] as const satisfies readonly CategoryGroup[];
+
 /** Os grupos de cada sentido, na ordem da tela. */
 export const GROUPS_BY_DIRECTION: Record<Direction, readonly CategoryGroup[]> = {
   IN: ["trabalho", "passiva", "reembolso", "eventual", "reserva"],
