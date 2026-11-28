@@ -26,7 +26,8 @@ import {
 /*
  * Diálogo que vira folha de baixo no celular: a folha macOS centrada a partir de 768 px e, abaixo,
  * o Drawer do iOS (arrastar para fechar, botões largos embaixo, teclado virtual). As partes têm os
- * nomes das do Dialog; ResponsiveDialogBody é o miolo que rola na folha.
+ * nomes das do Dialog; ResponsiveDialogBody é o miolo que rola, nas duas: na mesa, a folha não passa
+ * da altura da janela, e o cabeçalho e os botões ficam à vista.
  */
 
 const MobileContext = React.createContext(false);
@@ -75,7 +76,10 @@ function ResponsiveDialogContent({
   return React.useContext(MobileContext) ? (
     <DrawerContent>{children}</DrawerContent>
   ) : (
-    <DialogContent className={className}>{children}</DialogContent>
+    // Coluna flex com altura máxima: só o miolo (min-h-0) encolhe e rola.
+    <DialogContent className={cn("flex max-h-[calc(100dvh-2rem)] flex-col", className)}>
+      {children}
+    </DialogContent>
   );
 }
 
@@ -91,7 +95,12 @@ function ResponsiveDialogBody({ className, ...props }: React.ComponentProps<"div
   return React.useContext(MobileContext) ? (
     <DrawerBody className={className} {...props} />
   ) : (
-    <div className={cn("grid gap-4", className)} {...props} />
+    // As margens negativas com o mesmo recuo põem a barra de rolagem na borda da folha e deixam
+    // espaço para os anéis de foco, sem mover o conteúdo.
+    <div
+      className={cn("-mx-6 -my-1 grid min-h-0 gap-4 overflow-y-auto px-6 py-1", className)}
+      {...props}
+    />
   );
 }
 
