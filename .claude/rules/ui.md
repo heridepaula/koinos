@@ -1,0 +1,45 @@
+---
+paths:
+  - "**/*.tsx"
+  - "src/app/globals.css"
+  - "src/shared/ui/**"
+---
+
+# UI gotchas
+
+- **Materials:** the visual materials are Tailwind 4 `@utility` rules in `src/app/globals.css` (`glass-strong`, `card-surface`, `metal-ring`, `btn-gloss`, `tile`…). Composite materials stack through CSS variables (`--glow-layer`, `--card-texture`, `--card-fill`), not competing classes.
+- **Motion:** every `[data-slot="card"]` rises on mount (`card-appear`: opacity and `translate`, staggered by sibling) and, where `animation-timeline: view()` exists, again as it scrolls in (`card-scroll-rise`, on `transform`). They use different properties so they don't fight, and `card-lift` keeps `translate` for the hover. All of it is off with reduced motion. The page view transition only fades, since the cards already rise. The top bar (`AutoHideHeader`) hides while scrolling down.
+- **Design tokens** (`globals.css`, HIG):
+  - type scale `text-display`, `text-title-1`…`3`, `text-headline`, `text-subheadline`, `text-footnote`, `text-caption`, each with its line height, tracking and weight;
+  - integer radii: controls 8, panels and menu items 12, popovers 16, cards and glass 20;
+  - spring easings `ease-snappy`, `ease-bouncy` and `ease-smooth` (`linear()` curves of SwiftUI springs);
+  - spacing on the 4 px grid. Cards pad 20 px (24 from `md`), and table edges use `pl-(--card-spacing)`/`pr-(--card-spacing)` to line up with the card title;
+  - buttons press with `press-spring` and grow to 44 px on touch screens (`pointer-coarse:`).
+  - form controls: every native select is `NativeSelect` (`shared/ui/native-select.tsx`, the macOS pop-up look); searches use `SearchInput`; two or three short options use `SegmentedControl` (a radio group whose thumb slides on a spring; arrows move it); tables share `Pagination`;
+  - dialogs are macOS sheets: radius 24 (34 with continuous corners), 24 px padding, no gray footer band, a bouncy entry from 95%;
+  - number cards use `MetricCard` with `StatList`/`StatRow` (`shared/components/metric.tsx`): tile and label, the value in Title 1 at a fixed height, then the detail rows, so rows line up from card to card. In a card narrower than 290 px of content (three columns at ~1,300 px), `StatRow` drops to Footnote through the `@container/metric` on its content, so label and value stay on one line. A variation in a capsule is `DeltaChip`; its tint stays at 6% (light) and 8% (dark), because 10% took the text under 4.5:1.
+- **Phone frame (below 768 px, `max-md:`):** the app follows iOS 26 instead of shrinking the desktop.
+  - The frame: `TabBar` (floating glass capsule with the `tab` items and "Mais", a `MoreSheet` with the other pages by group, the appearance picker and the account; it is capped at 32 rem and centered on wider phones, and from 481 px it gets a fifth item, Ativos (`tabWide`, `tabItemsFor`/`moreItemsFor`/`activeTabIndex` in `nav-items.ts`), which leaves the "Mais" sheet there. The 480/481 px edge uses `max-[481px]` with `min-[481px]` because in Tailwind 4 `max-[480px]` is "width < 480" and left a gap) and `MobileNavBar` (clear at rest; on scroll, the compact title over a blur, plus a back button on subpages; on the right a glass capsule with the values eye `PrivacyToggle` and the alerts bell, so hiding values is one tap). `PageHeader` shows the 34 px title without the description; `mobileActions={false}` hides header actions that live elsewhere on phones.
+  - A page's main action goes in the round button next to the tab bar with `useTabBarAction` (`shared/components/tab-bar-action.tsx`). It registers in an effect, so it leaves with the page even when Next keeps the page hidden in an Activity.
+  - Sheets are `Drawer` (`shared/ui/drawer.tsx`, Base UI's Drawer: grabber, swipe down, virtual keyboard). A list opens one sheet for all rows with `createDrawerHandle` and the row as payload; pass an id when the sheet edits the row, so it reads fresh props after each save. `ResponsiveDialog` is a Dialog on desktop and a Drawer on phones. Long helper text goes to an "ⓘ" `InfoSheet`; settled detail goes in a `Disclosure`.
+  - Tables become lists below a container step (`@min-[480px]` to `@min-[900px]`), with `InsetGroup`/`InsetValueRow` (`shared/components/inset-list.tsx`) for grouped rows and `SnapCarousel` for card rows.
+  - `viewport-fit=cover` is on, so anything fixed insets by `--safe-top/bottom/left/right`. That includes the desktop frame: a landscape iPhone is 768 px or more wide. The bars use `--tab-bar-height`, `--tab-bar-bottom`, `--tab-bar-space` (the content's bottom padding) and `--nav-bar-height`.
+  - Every tap target is 44 px on touch: `pointer-coarse:` sizes, or an `::after` hit area when the visual must stay smaller (segments, the "Resultado total ⓘ" trigger). Inputs and selects use 16 px text on phones, or Safari zooms on focus.
+  - AA on phones: sheets use the nearly opaque `--sheet` (the 82% glass grayed over the dimmed page and took the loss red under 4.5:1) and the selected tab uses `--tab-active`.
+  - The home screen icon (`app/apple-icon.tsx`, `app/icon.tsx`, both from `app/app-icon.tsx`) and `app/manifest.ts` make the app open standalone from the iPhone home screen.
+- **Cursor:** a base rule in `globals.css` gives the pointer to links, buttons, summaries, selects, checkboxes and Base UI's ARIA roles (tab, option, menuitem…), and the arrow back when disabled. A `cursor-default` class beats it, so clickable components must not carry one. Tooltip triggers on a `<span>` keep the arrow: hovering only shows the tip.
+- **Card header grid:** `CardTitle` and `CardDescription` are pinned to column 1. A `CardAction` hidden by a breakpoint (the phone's ⓘ) keeps the header in two columns, and without the pin the description jumped next to the title.
+- **Dev server staleness:** after editing tokens inside `.dark` in `globals.css`, or a client component that the server renders, Turbopack's dev server sometimes kept serving the old CSS or HTML (a hydration mismatch). Restart `npm run dev`.
+- **`backdrop-filter`:** write only the unprefixed property. If `-webkit-backdrop-filter` is also written, Lightning CSS keeps only the prefixed one, which Chrome and Edge ignore.
+- **Contrast:** at `size="sm"`, the `btn-gloss` label sits under the top sheen and falls to about 3.3:1 in the light theme.
+  - Segment choices use `SegmentedControl` (dark text on a light thumb), not a `btn-gloss` button.
+  - The AA text colors are `text-gain`, `text-loss` and `text-muted-foreground`.
+  - `variant="link"` (`text-primary`) measured 3.9:1 on a card, so buttons that navigate use `variant="outline"`.
+  - Native `<select>` fields have a translucent background, and the system draws their open list. So `globals.css` gives `option` a solid `--card` background and `--foreground` text; without it, the dark theme showed light text on a light list.
+- **Container queries:** layouts that depend on the content width (sidebar open or closed) use `@container` with `@min-[Npx]:` steps, in px only. Tailwind emits px container sizes before the named rem ones (`@md`, `@3xl`…), so mixing the two lets the named ones win.
+  - Wide tables scroll inside their card (`shared/ui/table.tsx` wraps them in `overflow-x-auto`, and `SidebarInset` has `min-w-0`). The closed-positions and IR tables instead add columns at container steps (480 to 840 px), so it fits a phone without scrolling sideways.
+- **Charts:** Recharts, through `shared/ui/chart.tsx`.
+  - Series colors come from the `--chart-*` tokens: aportes and bolso use `--chart-1` (blue), proventos use `--chart-2` (orange).
+  - Two or more series get a legend.
+- **Money fields:** `MoneyInput` (`shared/components/money-input.tsx`) fills from the cents, like an ATM: it starts at "0,00", and typing 1, 2, 0, 0, 0, 0, 0 shows 0,01, 0,12, 1,20… 12.000,00. New digits always go at the end, and a paste is read in reais. Read its text with `parseMoneyInput`: `parseNumberInput` takes a dot without a comma as the decimal point and would read "14.000" as 14. The Carteira Alvo's Teto uses it too, through `MoneyField` (`strategy/components/table/money-field.tsx`, saving on blur or Enter like `NumberField`): `allowEmpty` keeps an unset ceiling blank with the `0,00` placeholder, blank or 0,00 saves as no ceiling, and a value over `CEILING_MAX` (R$ 1,000,000, shared with the action schema) is refused with a toast and the field goes back to the saved value (`ceilingFromInput`).
+- **Base UI `Button` as a link:** `render={<Link />}` needs `nativeButton={false}`. Without it, Base UI logs an error and puts `type="button"` on the `<a>`.
