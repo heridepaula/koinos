@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getCashFlowView } from "@/features/cash-flow/server";
-import { CashFlowSetup, CashFlowSummaryCards, EntriesCard } from "@/features/cash-flow/ui";
+import {
+  BreakdownCard,
+  CashFlowSetup,
+  CashFlowSummaryCards,
+  EntriesCard,
+} from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
 import { CardSkeleton } from "@/shared/components/skeletons";
@@ -48,6 +53,7 @@ async function CashFlowContent({
           suggestions: view.suggestions,
         }}
       />
+      <BreakdownCard view={view} />
     </div>
   );
 }
