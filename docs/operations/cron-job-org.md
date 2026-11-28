@@ -18,6 +18,7 @@ O cron-job.org corta a requisição em **30 segundos** ([FAQ](https://cron-job.o
 | `Koinos – Radar de fundamentos`    | `https://koinos-sooty.vercel.app/api/cron/radar`        | todo dia, a cada 15 min das 03:00 às 06:45 (`*/15 3-6 * * *`)      |
 | `Koinos – Notícias`                | `https://koinos-sooty.vercel.app/api/cron/news`         | todo dia, a cada 30 min das 07:00 às 22:30 (`*/30 7-22 * * *`)     |
 | `Koinos – CNPJ dos ativos`         | `https://koinos-sooty.vercel.app/api/cron/cnpj`         | domingo, 06:00 (`0 6 * * 0`)                                       |
+| `Koinos – Cartões`                 | `https://koinos-sooty.vercel.app/api/cron/cards`        | todo dia, 08:00, 12:00, 16:00 e 20:00 (`0 8,12,16,20 * * *`)       |
 
 O resumo da IA cobre até 20:00 porque a regra de nova tentativa do domínio vai até 20:00. O resumo da IA e o Radar precisam de `GEMINI_API_KEY` na Vercel (Production, Sensitive); sem ela, as duas rotas respondem `"status": "off"`. A regra de horários (de manhã até 12:00, depois das 18:00 às 20:00) fica no domínio, então uma chamada entre 12:00 e 18:00 só responde contagens zeradas, sem gastar cota. Cada chamada do resumo processa no máximo 3 ativos. Cada chamada do Radar lê até 6 páginas `detalhes.php` do Fundamentus (as mais antigas primeiro) e depois gera até 6 textos em 25 s; o que sobra fica para a chamada seguinte.
 
@@ -25,7 +26,9 @@ O job de notícias lê os feeds RSS de Suno, fiis.com.br, InfoMoney e Money Time
 
 O job do CNPJ baixa dois ZIPs dos dados abertos da CVM (o FCA das companhias abertas e o informe mensal dos FIIs), casa cada ticker acompanhado com o CNPJ e grava só contagens (`updated`, `unmatched`). Nunca sobrescreve um CNPJ digitado pelo dono. Os ZIPs somam cerca de 1,8 MB; confira o tempo na primeira execução e, se passar de 25 s, divida ações e FIIs em duas chamadas.
 
-Nos seis: método GET, autenticação HTTP ligada (usuário `cron` e a senha), timeout 30 s, salvar respostas, redirecionamento como sucesso desligado, notificações de falha ligadas.
+O job dos cartões responde na hora (`{ "connections": N }`) e lê a Pluggy depois da resposta (`after()`, até 300 s), porque cada chamada da Pluggy leva de 10 a 60 s. O resultado fica no estado de cada conexão (Configurar do fluxo de caixa) e no span `cards.sync`, não na resposta. Precisa de `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` na Vercel (Production, Sensitive).
+
+Nos sete: método GET, autenticação HTTP ligada (usuário `cron` e a senha), timeout 30 s, salvar respostas, redirecionamento como sucesso desligado, notificações de falha ligadas.
 
 ## Testar
 
