@@ -1,0 +1,81 @@
+import { parseTradeDate, todayTradeDate } from "@/shared/lib/time";
+import type { CardTxKind, CardTxStatus, PluggyTransaction } from "./types";
+
+// O que cada transação de um cartão é (spec §5.1, §5.2 e §5.5). A Pluggy põe compra positiva e
+// crédito negativo; o tipo da operação não ajuda (o Inter manda PAGAMENTO até nas compras).
+
+const CARD_PAYMENT_CATEGORY = "05100000";
+const PAYMENT_TEXT = /^(PAGAMENTO|PAGTO|PGTO)\b/;
+
+/** Maiúsculas e sem acento. */
+const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+export function cardTxKind(
+  tx: Pick<PluggyTransaction, "amount" | "operationType" | "categoryId" | "description">,
+): CardTxKind {
+  if (tx.amount > 0) return "CHARGE";
+  const payment =
+    tx.operationType === "PAGAMENTO_FATURA" ||
+    tx.categoryId === CARD_PAYMENT_CATEGORY ||
+    PAYMENT_TEXT.test(plain(tx.description).trim());
+  return payment ? "PAYMENT" : "REFUND";
+}
+
+/** Parcela que a fatura ainda não cobrou: chega pendente, com a data da compra (§5.2). */
+export function isFutureInstallment(
+  tx: Pick<PluggyTransaction, "status" | "installmentNumber">,
+): boolean {
+  return tx.status === "PENDING" && (tx.installmentNumber ?? 1) > 1;
+}
+
+/** O dia de São Paulo do instante, à meia-noite UTC, como as datas de negócio. */
+export function saoPauloDay(instant: Date): Date {
+  return todayTradeDate(instant);
+}
+
+/**
+ * O estabelecimento de uma descrição: os bancos completam o nome com espaços e põem a cidade
+ * depois, então vale o que vem antes do primeiro bloco de dois espaços, sem número no fim.
+ */
+export function merchantKey(description: string): string {
+  const [name = ""] = plain(description)
+    .trim()
+    .split(/\s{2,}/);
+  return name
+    .replace(/[\d\s.,;:/\\#*-]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Uma transação como é guardada: o dia de São Paulo, o tipo e o estabelecimento já decididos. */
+export type StoredTransaction = {
+  pluggyId: string;
+  date: Date;
+  amount: number;
+  description: string;
+  merchantKey: string;
+  categoryId: string | null;
+  status: CardTxStatus;
+  kind: CardTxKind;
+  billId: string | null;
+  installmentNumber: number | null;
+  totalInstallments: number | null;
+  purchaseDate: Date | null;
+};
+
+export function toStoredTransaction(tx: PluggyTransaction): StoredTransaction {
+  return {
+    pluggyId: tx.id,
+    date: saoPauloDay(tx.date),
+    amount: tx.amount,
+    description: tx.description,
+    merchantKey: merchantKey(tx.description),
+    categoryId: tx.categoryId,
+    status: tx.status,
+    kind: cardTxKind(tx),
+    billId: tx.billId,
+    installmentNumber: tx.installmentNumber,
+    totalInstallments: tx.totalInstallments,
+    purchaseDate: tx.purchaseDate ? parseTradeDate(tx.purchaseDate) : null,
+  };
+}

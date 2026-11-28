@@ -17,6 +17,14 @@ const TICKER_OR_NUMBER = /\b[A-Z]{4}\d{1,2}[A-Z]?\b|\d+(?:[.,]\d+)*/g;
 const TICKER = /^[A-Z]{4}\d/;
 const STACK_FRAME = /^\s+at /;
 
+/** Um UUID (o id de um item, conta ou fatura da Pluggy). */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** O caminho sem ids: `/items/<uuid>` vira `/items/:id`. */
+export function maskIds(text: string): string {
+  return text.replace(UUID, ":id");
+}
+
 /** URL sem a query string (e sem o fragmento). */
 export function stripQuery(url: string): string {
   const end = url.search(/[?#]/);
@@ -45,7 +53,7 @@ type MutableAttributes = Record<string, unknown>;
 export function redactAttributes(attributes: MutableAttributes): void {
   for (const key of URL_ATTRIBUTES) {
     const value = attributes[key];
-    if (typeof value === "string") attributes[key] = stripQuery(value);
+    if (typeof value === "string") attributes[key] = maskIds(stripQuery(value));
   }
   for (const key of QUERY_ATTRIBUTES) delete attributes[key];
   const message = attributes["exception.message"];
@@ -63,7 +71,7 @@ export function redactAttributes(attributes: MutableAttributes): void {
  */
 export class RedactionSpanProcessor implements SpanProcessor {
   onStart(span: Span): void {
-    const name = stripQuery(span.name);
+    const name = maskIds(stripQuery(span.name));
     if (name !== span.name) span.updateName(name);
     redactAttributes(span.attributes as MutableAttributes);
   }
