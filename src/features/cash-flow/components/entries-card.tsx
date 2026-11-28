@@ -1,0 +1,221 @@
+"use client";
+
+import { ChevronRightIcon, PlusIcon, RepeatIcon } from "lucide-react";
+import Link from "next/link";
+import { useAction } from "next-safe-action/hooks";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Sensitive } from "@/shared/components/sensitive";
+import { useTabBarAction } from "@/shared/components/tab-bar-action";
+import { actionErrorMessage } from "@/shared/lib/action-error";
+import { formatBRL, formatMonth, formatTradeDate } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/ui/card";
+import { Spinner } from "@/shared/ui/spinner";
+import { launchRecurringAction } from "../actions";
+import { B3_CATEGORY } from "../domain/categories";
+import type { CashEntry, CategoryDef } from "../domain/types";
+import type { ConfiguredCashFlowView } from "../domain/view";
+import { CategoryTile } from "./category-tile";
+import { EntryDialog } from "./entry-dialog";
+
+const dayLabel = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+/** Os lançamentos agrupados por dia, do mais novo ao mais velho (a ordem já vem do servidor). */
+function byDay(entries: readonly CashEntry[]): { day: string; date: Date; items: CashEntry[] }[] {
+  const days = new Map<string, { day: string; date: Date; items: CashEntry[] }>();
+  for (const entry of entries) {
+    const day = entry.date.toISOString().slice(0, 10);
+    const group = days.get(day) ?? { day, date: entry.date, items: [] };
+    group.items.push(entry);
+    days.set(day, group);
+  }
+  return [...days.values()];
+}
+
+function Amount({ entry }: { entry: Pick<CashEntry, "direction" | "amount"> }) {
+  const income = entry.direction === "IN";
+  return (
+    <span className={cn("font-medium tabular-nums", income && "text-gain")}>
+      <Sensitive>
+        {income ? "+" : "−"}
+        {formatBRL(entry.amount)}
+      </Sensitive>
+    </span>
+  );
+}
+
+/**
+ * Os lançamentos do mês (spec §9.2, item 4): a linha automática dos proventos da B3 no topo, depois
+ * os lançamentos por dia. Clicar numa linha abre o formulário preenchido; "Novo lançamento" também
+ * é o botão redondo da tab bar no iPhone.
+ */
+export function EntriesCard({
+  view,
+}: {
+  view: Pick<
+    ConfiguredCashFlowView,
+    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions"
+  >;
+}) {
+  const categories = useMemo(
+    () => new Map<string, CategoryDef>(view.categories.map((category) => [category.key, category])),
+    [view.categories],
+  );
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<CashEntry | null>(null);
+  const openNew = () => {
+    setEditing(null);
+    setOpen(true);
+  };
+  const openEntry = (entry: CashEntry) => {
+    setEditing(entry);
+    setOpen(true);
+  };
+  useTabBarAction({ label: "Novo lançamento", icon: PlusIcon, onPress: openNew });
+
+  const launch = useAction(launchRecurringAction, {
+    onSuccess: ({ data }) =>
+      toast.success(
+        data?.count === 1
+          ? "1 lançamento fixo registrado."
+          : `${data?.count ?? 0} lançamentos fixos registrados.`,
+      ),
+    onError: ({ error }) => toast.error(actionErrorMessage(error)),
+  });
+
+  const days = byDay(view.entries);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Lançamentos de {formatMonth(view.month)}</CardTitle>
+        <CardDescription>
+          {view.entries.length === 0
+            ? "Nenhum lançamento neste mês."
+            : `${view.entries.length} ${view.entries.length === 1 ? "lançamento" : "lançamentos"}, fora os proventos da B3.`}
+        </CardDescription>
+        <CardAction className="flex flex-wrap items-center gap-2 max-md:hidden">
+          {view.isCurrent && view.suggestions.length > 0 ? (
+            <Button
+              variant="outline"
+              disabled={launch.isPending}
+              onClick={() => launch.execute({ month: view.month })}
+            >
+              {launch.isPending ? <Spinner /> : <RepeatIcon />}
+              Lançar fixos ({view.suggestions.length})
+            </Button>
+          ) : null}
+          <Button onClick={openNew}>
+            <PlusIcon />
+            Novo lançamento
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {view.isCurrent && view.suggestions.length > 0 ? (
+          <Button
+            variant="outline"
+            className="md:hidden"
+            disabled={launch.isPending}
+            onClick={() => launch.execute({ month: view.month })}
+          >
+            {launch.isPending ? <Spinner /> : <RepeatIcon />}
+            Lançar fixos ({view.suggestions.length})
+          </Button>
+        ) : null}
+
+        <Link
+          href="/proventos"
+          className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60"
+        >
+          <CategoryTile icon={B3_CATEGORY.icon} group={B3_CATEGORY.group} b3 size="md" />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-sm font-medium">Proventos B3</span>
+            <span className="text-footnote text-muted-foreground">
+              {view.b3.count === 0
+                ? "Nada neste mês ainda; chegam com o extrato da B3."
+                : `${view.b3.count} ${view.b3.count === 1 ? "pagamento" : "pagamentos"}`}
+              {view.b3.asOf ? ` · extrato da B3 de ${formatTradeDate(view.b3.asOf)}` : ""}
+            </span>
+          </span>
+          <Amount entry={{ direction: "IN", amount: view.b3.amount }} />
+          <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+        </Link>
+
+        {days.map((group) => (
+          <section key={group.day} className="grid gap-1">
+            <h3 className="px-2 text-footnote font-medium text-muted-foreground capitalize">
+              {dayLabel.format(group.date)}
+            </h3>
+            <ul className="grid gap-1">
+              {group.items.map((entry) => {
+                const category = categories.get(entry.category);
+                return (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      onClick={() => openEntry(entry)}
+                      className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                      {category ? (
+                        <CategoryTile icon={category.icon} group={category.group} size="md" />
+                      ) : (
+                        <CategoryTile
+                          icon={entry.direction === "IN" ? "coins" : "receipt"}
+                          group={entry.direction === "IN" ? "eventual" : "estilo"}
+                          size="md"
+                        />
+                      )}
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <span className="truncate text-sm font-medium">
+                          {category?.name ?? "Sem categoria"}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-1.5 text-footnote text-muted-foreground">
+                          {entry.description ? (
+                            <span className="truncate">{entry.description}</span>
+                          ) : null}
+                          {entry.recurring ? (
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
+                              fixo
+                            </span>
+                          ) : null}
+                          {entry.source === "TURNOVER" ? (
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
+                              virada
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
+                      <Amount entry={entry} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+
+        {view.entries.length === 0 ? (
+          <Button variant="outline" className="w-fit" onClick={openNew}>
+            <PlusIcon />
+            Lançar o primeiro
+          </Button>
+        ) : null}
+      </CardContent>
+      <EntryDialog open={open} onOpenChange={setOpen} entry={editing} categories={categories} />
+    </Card>
+  );
+}

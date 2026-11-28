@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getCashFlowView } from "@/features/cash-flow/server";
-import { CashFlowSetup, CashFlowSummaryCards } from "@/features/cash-flow/ui";
+import { CashFlowSetup, CashFlowSummaryCards, EntriesCard } from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
 import { CardSkeleton } from "@/shared/components/skeletons";
@@ -37,6 +37,17 @@ async function CashFlowContent({
         <MonthPicker month={view.month} months={view.months} />
       </div>
       <CashFlowSummaryCards view={view} />
+      {/* Só o que a lista usa vai para o navegador. */}
+      <EntriesCard
+        view={{
+          month: view.month,
+          isCurrent: view.isCurrent,
+          entries: view.entries,
+          categories: view.categories,
+          b3: view.b3,
+          suggestions: view.suggestions,
+        }}
+      />
     </div>
   );
 }
