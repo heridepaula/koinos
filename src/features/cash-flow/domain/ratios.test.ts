@@ -2,30 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMonths } from "@/shared/lib/time";
 import type { CashMonth } from "./cash-month";
 import { freedomSummary, opportunityCost } from "./ratios";
-
-const monthOf = (patch: Partial<CashMonth>): CashMonth => ({
-  month: "2026-10",
-  closed: true,
-  carryIn: 0,
-  b3Dividends: 0,
-  b3Count: 0,
-  inflows: 0,
-  outflows: 0,
-  reserveIn: 0,
-  reserveOut: 0,
-  covered: 0,
-  result: 0,
-  carryOut: 0,
-  reserveBegin: 0,
-  reserveEnd: 0,
-  consumption: 0,
-  essentialNet: 0,
-  fixedConsumption: 0,
-  passive: 0,
-  invested: 0,
-  totals: [],
-  ...patch,
-});
+import { monthOf } from "./test-support";
 
 const open = (patch: Partial<CashMonth> = {}) =>
   monthOf({ month: "2026-11", closed: false, ...patch });
