@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { getCashFlowView } from "@/features/cash-flow/server";
+import { CashFlowSetup, CashFlowSummaryCards } from "@/features/cash-flow/ui";
+import { MonthPicker } from "@/features/portfolio/ui";
+import { PageHeader } from "@/shared/components/page-header";
+import { CardSkeleton } from "@/shared/components/skeletons";
+
+export const metadata: Metadata = { title: "Fluxo de caixa" };
+
+export default function CashFlowPage({ searchParams }: PageProps<"/fluxo-de-caixa">) {
+  return (
+    <>
+      <PageHeader
+        title="Fluxo de caixa"
+        description="Entradas, saídas e o que sobra para aportar."
+      />
+      <div className="mt-6">
+        {/* searchParams é dado da requisição: fica dentro de <Suspense>. */}
+        <Suspense fallback={<CardSkeleton height="h-96" />}>
+          <CashFlowContent searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </>
+  );
+}
+
+async function CashFlowContent({
+  searchParams,
+}: Pick<PageProps<"/fluxo-de-caixa">, "searchParams">) {
+  const params = await searchParams;
+  const view = await getCashFlowView(typeof params.mes === "string" ? params.mes : null);
+  if (!view.configured) return <CashFlowSetup currentMonth={view.currentMonth} />;
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <MonthPicker month={view.month} months={view.months} />
+      </div>
+      <CashFlowSummaryCards view={view} />
+    </div>
+  );
+}

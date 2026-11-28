@@ -11,6 +11,7 @@ import {
   RefreshCwIcon,
   RepeatIcon,
   TargetIcon,
+  WalletIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -83,6 +84,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Independência",
     icon: FlagIcon,
     tile: "[--tile:var(--tile-green)]",
+  },
+  {
+    href: "/fluxo-de-caixa",
+    group: "carteira",
+    label: "Fluxo de caixa",
+    icon: WalletIcon,
+    tile: "[--tile:var(--tile-teal)]",
   },
   {
     href: "/recomendacoes",

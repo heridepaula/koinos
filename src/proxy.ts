@@ -21,6 +21,7 @@ export const config = {
     "/recomendacoes/:path*",
     "/ativos/:path*",
     "/independencia/:path*",
+    "/fluxo-de-caixa/:path*",
     "/imposto-de-renda/:path*",
   ],
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PACE_LABELS, paceTone, ratioText, reserveMonthsText } from "./format";
+import { PACE_LABELS, paceTone, ratioText, reserveMonthsText, startMonthChoices } from "./format";
 
 describe("os textos da tela", () => {
   it("o selo do ritmo e o tom dele", () => {
@@ -23,5 +23,19 @@ describe("os textos da tela", () => {
     expect(reserveMonthsText(1.5)).toBe("1,5 mês");
     expect(reserveMonthsText(1)).toBe("1 mês");
     expect(reserveMonthsText(null)).toBe("—");
+  });
+});
+
+describe("startMonthChoices", () => {
+  it("os 24 meses até o atual, do mais novo ao mais velho", () => {
+    const choices = startMonthChoices("2026-11", null);
+    expect(choices).toHaveLength(24);
+    expect(choices[0]).toBe("2026-11");
+    expect(choices[23]).toBe("2024-12");
+  });
+
+  it("mantém o início salvo quando ele é mais antigo", () => {
+    expect(startMonthChoices("2026-11", "2023-05").at(-1)).toBe("2023-05");
+    expect(startMonthChoices("2026-11", "2026-09")).toHaveLength(24);
   });
 });

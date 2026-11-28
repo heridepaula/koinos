@@ -13,7 +13,7 @@ const hrefs = (items: readonly { href: string }[]) => items.map((item) => item.h
 describe("navGroups", () => {
   it("agrupa o menu na ordem de uso", () => {
     expect(navGroups().map((group) => [group.label, hrefs(group.items)])).toEqual([
-      ["Carteira", ["/dashboard", "/ativos", "/proventos", "/independencia"]],
+      ["Carteira", ["/dashboard", "/ativos", "/proventos", "/independencia", "/fluxo-de-caixa"]],
       ["Aporte", ["/recomendacoes", "/carteira-alvo"]],
       ["Registros", ["/transacoes", "/encerradas", "/atualizacao-b3", "/imposto-de-renda"]],
     ]);
@@ -27,7 +27,7 @@ describe("navGroups", () => {
   it("sem as abas, devolve os grupos do Mais", () => {
     const more = navGroups(NAV_ITEMS.filter((item) => !item.tab));
     expect(more.map((group) => [group.label, hrefs(group.items)])).toEqual([
-      ["Carteira", ["/ativos", "/independencia"]],
+      ["Carteira", ["/ativos", "/independencia", "/fluxo-de-caixa"]],
       ["Aporte", ["/carteira-alvo"]],
       ["Registros", ["/transacoes", "/encerradas", "/atualizacao-b3", "/imposto-de-renda"]],
     ]);
