@@ -157,7 +157,7 @@ export function EntriesCard({
 
         {days.map((group) => (
           <section key={group.day} className="grid gap-1">
-            <h3 className="px-2 text-footnote font-medium text-muted-foreground capitalize">
+            <h3 className="px-2 text-footnote font-medium text-muted-foreground first-letter:uppercase">
               {dayLabel.format(group.date)}
             </h3>
             <ul className="grid gap-1">

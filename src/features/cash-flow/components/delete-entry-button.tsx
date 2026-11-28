@@ -27,7 +27,7 @@ export function DeleteEntryButton({
   onDeleted,
 }: {
   id: string;
-  /** "Mercado de 12 de nov.", para a confirmação. */
+  /** "Mercado de 12 de novembro", para a confirmação. */
   label: string;
   onDeleted: () => void;
 }) {

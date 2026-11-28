@@ -44,9 +44,10 @@ const DIRECTIONS = [
   { value: "IN", label: "Entrada" },
 ] as const;
 
+// Mês por extenso: o abreviado termina em ponto e somava outro na frase da confirmação ("nov..").
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
-  month: "short",
+  month: "long",
   timeZone: "UTC",
 });
 
