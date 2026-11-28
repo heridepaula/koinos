@@ -381,7 +381,9 @@ Dentro do `<Suspense>`, de cima para baixo:
    "Lançar fixos (N)" quando houver sugestões. Estado vazio com o convite para o primeiro
    lançamento.
 5. **Para onde foi:** duas colunas (Entradas, Saídas), com os grupos, o subtotal de cada um e as
-   categorias com ícone, valor e % do lado. Sob Reinvestimento, a conferência (§5.7).
+   categorias com ícone, valor e % do lado. Sob Reinvestimento, a conferência (§5.7). O total de
+   cada lado é o das entradas e saídas do card do saldo: a reserva aparece com o subtotal, fora do
+   total e sem %.
 
 ### 9.3 Formulários
 
