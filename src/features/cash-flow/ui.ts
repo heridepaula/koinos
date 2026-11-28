@@ -3,3 +3,4 @@ export { CashFlowSetup } from "./components/cash-flow-setup";
 export { CashFlowSummaryCards } from "./components/summary-cards";
 export { EntriesCard } from "./components/entries-card";
 export { BreakdownCard } from "./components/breakdown-card";
+export { TurnoverCard } from "./components/turnover-card";

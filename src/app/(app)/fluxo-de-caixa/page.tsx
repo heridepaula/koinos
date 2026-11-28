@@ -6,6 +6,7 @@ import {
   CashFlowSetup,
   CashFlowSummaryCards,
   EntriesCard,
+  TurnoverCard,
 } from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
@@ -41,6 +42,7 @@ async function CashFlowContent({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthPicker month={view.month} months={view.months} />
       </div>
+      {view.turnover ? <TurnoverCard turnover={view.turnover} /> : null}
       <CashFlowSummaryCards view={view} />
       {/* Só o que a lista usa vai para o navegador. */}
       <EntriesCard
