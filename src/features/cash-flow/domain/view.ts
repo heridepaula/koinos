@@ -46,6 +46,40 @@ export type ConfiguredCashFlowView = {
 
 export type CashFlowView = { configured: false; currentMonth: string } | ConfiguredCashFlowView;
 
+/**
+ * O replay do início do controle até o mês atual de São Paulo, com as categorias da carteira. A
+ * tela e as actions (a virada, os fixos) usam a mesma conta.
+ */
+export function replayCashFlow(input: {
+  now: Date;
+  settings: CashFlowSettings;
+  entries: readonly CashEntry[];
+  customCategories: readonly CategoryDef[];
+  dividends: readonly DividendCredit[];
+}): {
+  currentMonth: string;
+  startMonth: string;
+  categories: Map<string, CategoryDef>;
+  months: CashMonth[];
+} {
+  const { settings } = input;
+  const currentMonth = currentMonthKey(input.now);
+  // O início nunca passa do mês atual (a action recusa), mas a tela não quebra se passar.
+  const startMonth = settings.startMonth <= currentMonth ? settings.startMonth : currentMonth;
+  const categories = buildCategories(input.customCategories, settings.hiddenCategories);
+  const months = cashFlowMonths({
+    startMonth,
+    untilMonth: currentMonth,
+    currentMonth,
+    entries: input.entries,
+    dividends: input.dividends,
+    categories,
+    reserveStart: settings.reserveStart,
+    autoCoverDeficit: settings.autoCoverDeficit,
+  });
+  return { currentMonth, startMonth, categories, months };
+}
+
 export function buildCashFlowView(input: {
   now: Date;
   requestedMonth: string | null;
@@ -59,22 +93,10 @@ export function buildCashFlowView(input: {
   monthlyYield: number | null;
 }): ConfiguredCashFlowView {
   const { settings } = input;
-  const currentMonth = currentMonthKey(input.now);
   const today = todayTradeDate(input.now);
-  const startMonth = settings.startMonth <= currentMonth ? settings.startMonth : currentMonth;
+  const { currentMonth, startMonth, categories, months } = replayCashFlow(input);
   const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
   const isCurrent = month === currentMonth;
-  const categories = buildCategories(input.customCategories, settings.hiddenCategories);
-  const months = cashFlowMonths({
-    startMonth,
-    untilMonth: currentMonth,
-    currentMonth,
-    entries: input.entries,
-    dividends: input.dividends,
-    categories,
-    reserveStart: settings.reserveStart,
-    autoCoverDeficit: settings.autoCoverDeficit,
-  });
   const cashMonth = months.find((item) => item.month === month)!;
   const ofMonth = (key: string) =>
     input.entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
@@ -141,6 +163,7 @@ export function buildCashFlowView(input: {
           current: entries,
           month,
           today,
+          categories,
         })
       : [],
     earliestEntryMonth: firstEntry,

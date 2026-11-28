@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildCategories } from "./categories";
 import { recurringSuggestions } from "./recurring";
 import type { CashEntry } from "./types";
 
@@ -66,6 +67,22 @@ describe("recurringSuggestions", () => {
 
   it("só o mês anterior vira sugestão", () => {
     expect(suggest([entry({ date: day("2026-09-05") })], [], "2026-11-27")).toEqual([]);
+  });
+
+  it("categoria escondida ou arquivada não vira sugestão", () => {
+    const categories = buildCategories([], ["pets"]);
+    const previous = [
+      entry({ category: "pets", amount: 200 }),
+      entry({ category: "moradia", amount: 3_000 }),
+    ];
+    const suggestions = recurringSuggestions({
+      previous,
+      current: [],
+      month: "2026-11",
+      today: day("2026-11-27"),
+      categories,
+    });
+    expect(suggestions.map((item) => item.category)).toEqual(["moradia"]);
   });
 
   it("copia categoria, sentido, valor e descrição", () => {
