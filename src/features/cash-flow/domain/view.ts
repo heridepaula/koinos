@@ -1,0 +1,150 @@
+import { cashSales } from "@/features/independence";
+import { monthPurchases } from "@/features/portfolio";
+import type { LedgerEntry } from "@/features/transactions";
+import { addMonths, currentMonthKey, monthKeyOfTradeDate, todayTradeDate } from "@/shared/lib/time";
+import { daysInMonth, monthOptions, viewMonth } from "./calendar";
+import { cashFlowMonths, type CashMonth } from "./cash-month";
+import { buildCategories } from "./categories";
+import { fromCents, toCents } from "./money";
+import { budgetUse, dailyPacing, type Pacing } from "./pacing";
+import { freedomSummary, opportunityCost, type FreedomSummary } from "./ratios";
+import { recurringSuggestions, type RecurringSuggestion } from "./recurring";
+import { pendingTurnover, type PendingTurnover } from "./turnover";
+import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
+
+// A tela do fluxo de caixa montada a partir do que está gravado (spec §8.1): pura, para testar.
+
+export type ConfiguredCashFlowView = {
+  configured: true;
+  month: string;
+  currentMonth: string;
+  isCurrent: boolean;
+  /** Os meses do seletor, do mais novo ao mais velho. */
+  months: string[];
+  settings: CashFlowSettings;
+  /** Todas as categorias, com as escondidas e as arquivadas marcadas. */
+  categories: CategoryDef[];
+  cashMonth: CashMonth;
+  /** Só no mês atual e com teto. */
+  pacing: Pacing | null;
+  budgetUse: number | null;
+  freedom: FreedomSummary;
+  /** Só no mês atual, com o mês anterior ainda sem decisão. */
+  turnover: (PendingTurnover & { opportunity: number | null }) | null;
+  /** O que a sobra que chegou ao mês renderia por mês se aportada. */
+  opportunity: number | null;
+  /** Os lançamentos do mês visto, do mais novo ao mais velho. */
+  entries: CashEntry[];
+  b3: { amount: number; count: number; asOf: Date | null };
+  /** O que a carteira registrou no mês contra o Reinvestimento lançado (§5.7). */
+  ledgerCheck: { purchases: number; sales: number; reinvested: number };
+  suggestions: RecurringSuggestion[];
+  earliestEntryMonth: string | null;
+  /** Falta o rendimento da carteira para o custo de oportunidade: a view busca e monta de novo. */
+  needsYield: boolean;
+};
+
+export type CashFlowView = { configured: false; currentMonth: string } | ConfiguredCashFlowView;
+
+export function buildCashFlowView(input: {
+  now: Date;
+  requestedMonth: string | null;
+  settings: CashFlowSettings;
+  entries: readonly CashEntry[];
+  customCategories: readonly CategoryDef[];
+  dividends: readonly DividendCredit[];
+  ledger: readonly LedgerEntry[];
+  forecastAsOf: Date | null;
+  /** O rendimento mensal da carteira (o DY ÷ 12); nulo enquanto não foi buscado. */
+  monthlyYield: number | null;
+}): ConfiguredCashFlowView {
+  const { settings } = input;
+  const currentMonth = currentMonthKey(input.now);
+  const today = todayTradeDate(input.now);
+  const startMonth = settings.startMonth <= currentMonth ? settings.startMonth : currentMonth;
+  const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
+  const isCurrent = month === currentMonth;
+  const categories = buildCategories(input.customCategories, settings.hiddenCategories);
+  const months = cashFlowMonths({
+    startMonth,
+    untilMonth: currentMonth,
+    currentMonth,
+    entries: input.entries,
+    dividends: input.dividends,
+    categories,
+    reserveStart: settings.reserveStart,
+    autoCoverDeficit: settings.autoCoverDeficit,
+  });
+  const cashMonth = months.find((item) => item.month === month)!;
+  const ofMonth = (key: string) =>
+    input.entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
+  const entries = ofMonth(month);
+
+  const pending = isCurrent
+    ? pendingTurnover({
+        months,
+        currentMonth,
+        startMonth,
+        reviewedThrough: settings.reviewedThrough,
+      })
+    : null;
+  const yieldOn = (amount: number) =>
+    input.monthlyYield === null ? null : opportunityCost(amount, input.monthlyYield);
+
+  const purchases = monthPurchases(input.ledger, month).reduce(
+    (sum, item) => sum + toCents(item.total),
+    0,
+  );
+  const reinvested = entries
+    .filter((entry) => entry.category === "reinvestimento")
+    .reduce((sum, entry) => sum + toCents(entry.amount), 0);
+  const firstEntry = input.entries.reduce<string | null>((earliest, entry) => {
+    const key = monthKeyOfTradeDate(entry.date);
+    return earliest === null || key < earliest ? key : earliest;
+  }, null);
+
+  return {
+    configured: true,
+    month,
+    currentMonth,
+    isCurrent,
+    months: monthOptions(startMonth, currentMonth),
+    settings,
+    categories: [...categories.values()],
+    cashMonth,
+    pacing: isCurrent
+      ? dailyPacing({
+          budget: settings.monthlyBudget,
+          carryIn: cashMonth.carryIn,
+          consumption: cashMonth.consumption,
+          fixedConsumption: cashMonth.fixedConsumption,
+          day: today.getUTCDate(),
+          daysInMonth: daysInMonth(month),
+        })
+      : null,
+    budgetUse: budgetUse(settings.monthlyBudget, cashMonth.consumption),
+    freedom: freedomSummary(months, cashMonth),
+    turnover: pending
+      ? { ...pending, opportunity: pending.kind === "SURPLUS" ? yieldOn(pending.carryOut) : null }
+      : null,
+    opportunity: cashMonth.carryIn > 0 ? yieldOn(cashMonth.carryIn) : null,
+    entries,
+    b3: { amount: cashMonth.b3Dividends, count: cashMonth.b3Count, asOf: input.forecastAsOf },
+    ledgerCheck: {
+      purchases: fromCents(purchases),
+      sales: fromCents(toCents(cashSales(input.ledger, month))),
+      reinvested: fromCents(reinvested),
+    },
+    suggestions: isCurrent
+      ? recurringSuggestions({
+          previous: ofMonth(addMonths(month, -1)),
+          current: entries,
+          month,
+          today,
+        })
+      : [],
+    earliestEntryMonth: firstEntry,
+    needsYield:
+      input.monthlyYield === null && (cashMonth.carryIn > 0 || pending?.kind === "SURPLUS"),
+  };
+}
