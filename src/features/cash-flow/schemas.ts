@@ -109,3 +109,10 @@ export type EntryInput = z.infer<typeof entryInputSchema>;
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
 export type CategoryInput = z.infer<typeof categoryInputSchema>;
 export type TurnoverInput = z.infer<typeof turnoverInputSchema>;
+
+/** A categoria de uma compra do cartão: só ela (`TX`) ou as próximas do estabelecimento. */
+export const cardCategoryInputSchema = z.object({
+  id: z.string().regex(OBJECT_ID),
+  category: z.string().min(1).max(CATEGORY_NAME_MAX),
+  scope: z.enum(["TX", "MERCHANT"]),
+});

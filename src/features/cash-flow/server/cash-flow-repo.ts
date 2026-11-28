@@ -1,6 +1,7 @@
 import "server-only";
 import mongoose, { Types } from "mongoose";
 import { connectMongo } from "@/shared/db/mongo";
+import type { CardRule } from "../domain/card-categories";
 import { CUSTOM_PREFIX } from "../domain/constants";
 import type { CategoryIconKey } from "../domain/icon-keys";
 import type {
@@ -10,6 +11,7 @@ import type {
   CategoryGroup,
   Direction,
 } from "../domain/types";
+import { CashFlowCardRuleModel } from "./card-rule.model";
 import { CashFlowCategoryModel, type CashFlowCategoryDoc } from "./category.model";
 import { CashFlowEntryModel, type CashFlowEntryDoc } from "./entry.model";
 import { CashFlowSettingsModel } from "./settings.model";
@@ -219,5 +221,33 @@ export async function applyTurnoverAporte(
     return claimed;
   } finally {
     await session.endSession();
+  }
+}
+
+/** As categorias que o dono escolheu para compras e estabelecimentos do cartão. */
+export async function listCardRules(portfolioId: string): Promise<CardRule[]> {
+  await connectMongo();
+  const docs = await CashFlowCardRuleModel.find({ portfolioId: toObjectId(portfolioId) }).lean();
+  return docs.map((doc) => ({ scope: doc.scope, key: doc.key, category: doc.category }));
+}
+
+/**
+ * Grava a regra. Com o estabelecimento, apaga a regra da própria compra (`txId`), para a nova
+ * valer também para ela.
+ */
+export async function saveCardRule(
+  portfolioId: string,
+  rule: CardRule,
+  txId: string | null,
+): Promise<void> {
+  await connectMongo();
+  const owner = toObjectId(portfolioId);
+  await CashFlowCardRuleModel.updateOne(
+    { portfolioId: owner, scope: rule.scope, key: rule.key },
+    { $set: { category: rule.category } },
+    { upsert: true, runValidators: true },
+  );
+  if (rule.scope === "MERCHANT" && txId) {
+    await CashFlowCardRuleModel.deleteOne({ portfolioId: owner, scope: "TX", key: txId });
   }
 }

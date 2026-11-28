@@ -47,6 +47,7 @@ async function CashFlowContent({
           settings={view.settings}
           categories={view.categories}
           currentMonth={view.currentMonth}
+          cardSetup={view.cardSetup}
           className="max-md:hidden"
         />
       </div>
@@ -63,6 +64,7 @@ async function CashFlowContent({
           categories: view.categories,
           b3: view.b3,
           suggestions: view.suggestions,
+          cards: view.cards,
         }}
       />
       <BreakdownCard view={view} />
@@ -70,6 +72,7 @@ async function CashFlowContent({
         settings={view.settings}
         categories={view.categories}
         currentMonth={view.currentMonth}
+        cardSetup={view.cardSetup}
         className="w-full md:hidden"
       />
     </div>

@@ -1,9 +1,26 @@
+import {
+  canRefresh,
+  connectionState,
+  type CardBill,
+  type CardConnectionRecord,
+  type CardSyncErrorCode,
+  type CardTransaction,
+  type ConnectionState,
+} from "@/features/credit-cards";
 import { cashSales, type YieldSource } from "@/features/independence";
-import { monthPurchases } from "@/features/portfolio";
+import { monthPurchases as ledgerPurchasesOf } from "@/features/portfolio";
 import type { LedgerEntry } from "@/features/transactions";
-import { addMonths, currentMonthKey, monthKeyOfTradeDate, todayTradeDate } from "@/shared/lib/time";
+import {
+  addMonths,
+  currentMonthKey,
+  monthKeyOfTradeDate,
+  parseTradeDate,
+  todayTradeDate,
+} from "@/shared/lib/time";
 import { daysInMonth, monthOptions, viewMonth } from "./calendar";
-import { cashFlowMonths, type CashMonth } from "./cash-month";
+import type { CardRule } from "./card-categories";
+import { billLines, closedBills, monthPurchases, type CardBillView } from "./card-month";
+import { cashFlowMonths, spendingOf, type CashMonth } from "./cash-month";
 import { buildCategories } from "./categories";
 import { fromCents, toCents } from "./money";
 import { budgetUse, dailyPacing, type Pacing } from "./pacing";
@@ -13,6 +30,44 @@ import { pendingTurnover, type PendingTurnover } from "./turnover";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
 // A tela do fluxo de caixa montada a partir do que está gravado (spec §8.1): pura, para testar.
+
+/** O que o fluxo de caixa lê dos cartões (spec cartões §6). */
+export type CardFlowInput = {
+  /** As variáveis da Pluggy estão no servidor. */
+  enabled: boolean;
+  connections: readonly CardConnectionRecord[];
+  bills: readonly CardBill[];
+  transactions: readonly CardTransaction[];
+  rules: readonly CardRule[];
+};
+
+const NO_CARDS: CardFlowInput = {
+  enabled: false,
+  connections: [],
+  bills: [],
+  transactions: [],
+  rules: [],
+};
+
+/** Uma conexão na tela, sem os ids da Pluggy. */
+export type CardConnectionView = {
+  id: string;
+  label: string;
+  cards: string[];
+  state: ConnectionState;
+  lastSyncAt: Date | null;
+  itemUpdatedAt: Date | null;
+  error: CardSyncErrorCode | null;
+  canRefresh: boolean;
+};
+
+/**
+ * Desde quando a tela precisa das transações do cartão: o ciclo da fatura que fecha no mês de
+ * início começou no mês anterior.
+ */
+export function cardsSince(startMonth: string): Date {
+  return parseTradeDate(`${addMonths(startMonth, -1)}-01`);
+}
 
 export type ConfiguredCashFlowView = {
   configured: true;
@@ -44,6 +99,11 @@ export type ConfiguredCashFlowView = {
   earliestEntryMonth: string | null;
   /** Falta o rendimento da carteira para o custo de oportunidade: a view busca e monta de novo. */
   needsYield: boolean;
+  /** O consumo do mês pelas compras (lançamentos + compras no cartão): o card do ritmo. */
+  spending: { consumption: number; fixed: number };
+  /** As faturas que fecharam no mês visto e, com cartão conectado, as compras do mês. */
+  cards: { bills: CardBillView[]; purchases: { amount: number; count: number } | null };
+  cardSetup: { enabled: boolean; connections: CardConnectionView[] };
 };
 
 export type CashFlowView = { configured: false; currentMonth: string } | ConfiguredCashFlowView;
@@ -58,17 +118,29 @@ export function replayCashFlow(input: {
   entries: readonly CashEntry[];
   customCategories: readonly CategoryDef[];
   dividends: readonly DividendCredit[];
+  cards?: CardFlowInput;
 }): {
   currentMonth: string;
   startMonth: string;
   categories: Map<string, CategoryDef>;
   months: CashMonth[];
+  bills: CardBillView[];
 } {
   const { settings } = input;
+  const cards = input.cards ?? NO_CARDS;
   const currentMonth = currentMonthKey(input.now);
   // O início nunca passa do mês atual (a action recusa), mas a tela não quebra se passar.
   const startMonth = settings.startMonth <= currentMonth ? settings.startMonth : currentMonth;
   const categories = buildCategories(input.customCategories, settings.hiddenCategories);
+  const bills = closedBills({
+    startMonth,
+    today: todayTradeDate(input.now),
+    connections: cards.connections,
+    bills: cards.bills,
+    transactions: cards.transactions,
+    rules: cards.rules,
+    categories,
+  });
   const months = cashFlowMonths({
     startMonth,
     untilMonth: currentMonth,
@@ -78,8 +150,9 @@ export function replayCashFlow(input: {
     categories,
     reserveStart: settings.reserveStart,
     autoCoverDeficit: settings.autoCoverDeficit,
+    cardBills: bills.map((bill) => ({ closedOn: bill.closedOn, lines: billLines(bill) })),
   });
-  return { currentMonth, startMonth, categories, months };
+  return { currentMonth, startMonth, categories, months, bills };
 }
 
 export function buildCashFlowView(input: {
@@ -93,16 +166,26 @@ export function buildCashFlowView(input: {
   forecastAsOf: Date | null;
   /** O rendimento mensal da carteira (o DY ÷ 12, ou a referência sem DY); nulo enquanto não foi buscado. */
   monthlyYield: { rate: number; source: YieldSource } | null;
+  cards?: CardFlowInput;
 }): ConfiguredCashFlowView {
   const { settings } = input;
+  const cards = input.cards ?? NO_CARDS;
   const today = todayTradeDate(input.now);
-  const { currentMonth, startMonth, categories, months } = replayCashFlow(input);
+  const { currentMonth, startMonth, categories, months, bills } = replayCashFlow(input);
   const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
   const isCurrent = month === currentMonth;
   const cashMonth = months.find((item) => item.month === month)!;
   const ofMonth = (key: string) =>
     input.entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
   const entries = ofMonth(month);
+  const connected = cards.connections.length > 0;
+  const cardPurchases = monthPurchases({
+    month,
+    transactions: cards.transactions,
+    rules: cards.rules,
+    categories,
+  });
+  const spent = spendingOf({ entries, lines: cardPurchases.lines, categories });
 
   const pending = isCurrent
     ? pendingTurnover({
@@ -115,7 +198,7 @@ export function buildCashFlowView(input: {
   const yieldOn = (amount: number) =>
     input.monthlyYield === null ? null : opportunityCost(amount, input.monthlyYield.rate);
 
-  const purchases = monthPurchases(input.ledger, month).reduce(
+  const purchases = ledgerPurchasesOf(input.ledger, month).reduce(
     (sum, item) => sum + toCents(item.total),
     0,
   );
@@ -140,13 +223,13 @@ export function buildCashFlowView(input: {
       ? dailyPacing({
           budget: settings.monthlyBudget,
           carryIn: cashMonth.carryIn,
-          consumption: cashMonth.consumption,
-          fixedConsumption: cashMonth.fixedConsumption,
+          consumption: spent.consumption,
+          fixedConsumption: spent.fixed,
           day: today.getUTCDate(),
           daysInMonth: daysInMonth(month),
         })
       : null,
-    budgetUse: budgetUse(settings.monthlyBudget, cashMonth.consumption),
+    budgetUse: budgetUse(settings.monthlyBudget, spent.consumption),
     freedom: freedomSummary(months, cashMonth),
     turnover: pending
       ? { ...pending, opportunity: pending.kind === "SURPLUS" ? yieldOn(pending.carryOut) : null }
@@ -172,5 +255,23 @@ export function buildCashFlowView(input: {
     earliestEntryMonth: firstEntry,
     needsYield:
       input.monthlyYield === null && (cashMonth.carryIn > 0 || pending?.kind === "SURPLUS"),
+    spending: { consumption: spent.consumption, fixed: spent.fixed },
+    cards: {
+      bills: bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month),
+      purchases: connected ? { amount: cardPurchases.amount, count: cardPurchases.count } : null,
+    },
+    cardSetup: {
+      enabled: cards.enabled,
+      connections: cards.connections.map((conn) => ({
+        id: conn.id,
+        label: conn.label,
+        cards: conn.accounts.filter((a) => a.type === "CREDIT").map((a) => a.name),
+        state: connectionState(conn, input.now),
+        lastSyncAt: conn.lastSyncAt,
+        itemUpdatedAt: conn.itemUpdatedAt,
+        error: conn.lastSyncError,
+        canRefresh: canRefresh(conn, input.now),
+      })),
+    },
   };
 }

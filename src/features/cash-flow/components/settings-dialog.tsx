@@ -22,6 +22,8 @@ import { Switch } from "@/shared/ui/switch";
 import { saveCashFlowSettingsAction } from "../actions";
 import { GROUP_LABELS } from "../domain/categories";
 import type { CashFlowSettings, CategoryDef, Direction } from "../domain/types";
+import type { ConfiguredCashFlowView } from "../domain/view";
+import { CardConnections } from "./card-connections";
 import { CategoryDialog } from "./category-dialog";
 import { CategoryTile } from "./category-tile";
 import { startMonthChoices } from "./format";
@@ -47,11 +49,13 @@ export function SettingsDialog({
   settings,
   categories,
   currentMonth,
+  cardSetup,
   className,
 }: {
   settings: CashFlowSettings;
   categories: CategoryDef[];
   currentMonth: string;
+  cardSetup: ConfiguredCashFlowView["cardSetup"];
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -96,7 +100,7 @@ export function SettingsDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Configurar o fluxo de caixa</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            O início, o teto, a reserva e as categorias que aparecem ao lançar.
+            O início, o teto, a reserva, os cartões e as categorias que aparecem ao lançar.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="@container/settings grid gap-6">
@@ -106,6 +110,8 @@ export function SettingsDialog({
             months={startMonthChoices(currentMonth, settings.startMonth)}
             idPrefix="settings"
           />
+
+          <CardConnections enabled={cardSetup.enabled} connections={cardSetup.connections} />
 
           <section className="grid gap-3">
             <div className="flex items-center justify-between gap-3">

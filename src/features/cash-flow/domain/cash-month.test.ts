@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addMonths } from "@/shared/lib/time";
 import { buildCategories } from "./categories";
-import { cashFlowMonths, type CashMonth, type ReplayInput } from "./cash-month";
+import { cashFlowMonths, spendingOf, type CashMonth, type ReplayInput } from "./cash-month";
 import type { CashEntry, DividendCredit } from "./types";
 
 const CATS = buildCategories([], []);
@@ -278,6 +278,70 @@ function seeded(seed: number): () => number {
 
 const cents = (value: number) => Math.round(value * 100);
 
+describe("a fatura do cartão", () => {
+  const bill = (iso: string, lines: { category: string; amount: number }[]) => ({
+    closedOn: new Date(`${iso}T00:00:00.000Z`),
+    lines,
+  });
+
+  it("entra no mês do fechamento como saída por categoria, com as fixas", () => {
+    const months = run({
+      entries: [entry("salario-pj", 10_000, "2026-11-05")],
+      cardBills: [
+        bill("2026-11-23", [
+          { category: "mercado", amount: 1000 },
+          { category: "educacao", amount: 289.7 },
+        ]),
+      ],
+    });
+    const nov = at(months, "2026-11");
+    expect(nov.outflows).toBe(1289.7);
+    expect(nov.consumption).toBe(1289.7);
+    expect(nov.essentialNet).toBe(1289.7);
+    expect(nov.fixedConsumption).toBe(289.7);
+    expect(nov.cardBills).toBe(1289.7);
+    expect(nov.cardBillsCount).toBe(1);
+    expect(nov.totals).toEqual([
+      { key: "salario-pj", amount: 10_000 },
+      { key: "mercado", amount: 1000 },
+      { key: "educacao", amount: 289.7 },
+    ]);
+    expect(at(months, "2026-10").cardBills).toBe(0);
+  });
+
+  it("uma linha negativa (estorno maior que as compras) abate; a sobra passa adiante", () => {
+    const months = run({
+      currentMonth: "2026-12",
+      untilMonth: "2026-12",
+      cardBills: [
+        bill("2026-11-23", [
+          { category: "compras", amount: -50 },
+          { category: "mercado", amount: 200 },
+        ]),
+      ],
+    });
+    expect(at(months, "2026-11").outflows).toBe(150);
+    expect(at(months, "2026-12").carryIn).toBe(-150);
+  });
+
+  it("spendingOf soma lançamentos e linhas, e o reembolso do convênio abate a farmácia", () => {
+    expect(
+      spendingOf({
+        entries: [
+          entry("mercado", 300, "2026-11-02"),
+          entry("reembolso-convenio", 80, "2026-11-03"),
+        ],
+        lines: [
+          { category: "restaurantes", amount: 120 },
+          { category: "saude", amount: 100 },
+          { category: "internet-celular", amount: 99.9 },
+        ],
+        categories: CATS,
+      }),
+    ).toEqual({ consumption: 539.9, essentialNet: 419.9, fixed: 99.9 });
+  });
+});
+
 describe("invariantes", () => {
   it("em 500 históricos sorteados, nenhum centavo aparece ou some", () => {
     const random = seeded(20261127);
@@ -300,8 +364,19 @@ describe("invariantes", () => {
       const dividends = Array.from({ length: int(10) }, () =>
         credit(`${addMonths(startMonth, int(length + 1) - 1)}-15`, (1 + int(100_000)) / 100),
       );
+      const consumption = keys.filter((key) =>
+        ["essencial", "estilo"].includes(CATS.get(key)!.group),
+      );
+      const cardBills = Array.from({ length: int(8) }, () => ({
+        closedOn: new Date(`${addMonths(startMonth, int(length + 1) - 1)}-${day()}T00:00:00.000Z`),
+        lines: Array.from({ length: 1 + int(4) }, () => ({
+          category: consumption[int(consumption.length)]!,
+          amount: (int(300_000) - 20_000) / 100,
+        })),
+      }));
       const reserveStart = int(2_000_000) / 100;
       const months = cashFlowMonths({
+        cardBills,
         startMonth,
         untilMonth,
         currentMonth,

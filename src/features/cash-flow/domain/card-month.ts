@@ -1,0 +1,155 @@
+import {
+  billClosingDay,
+  billSpending,
+  type CardAccount,
+  type CardBill,
+  type CardTransaction,
+} from "@/features/credit-cards";
+import { monthKeyOfTradeDate } from "@/shared/lib/time";
+import { cardCategoryOf, type CardRule } from "./card-categories";
+import { fromCents, toCents } from "./money";
+import type { CategoryDef } from "./types";
+
+// Os cartões no fluxo de caixa (spec cartões §6): a fatura fechada entra no mês do fechamento, por
+// categoria, e as compras do mês (pelo dia da compra) alimentam o ritmo diário.
+
+/** Uma saída do cartão numa categoria; negativa quando os estornos passam das compras. */
+export type CardLine = { category: string; amount: number };
+
+export type CardItemView = {
+  id: string;
+  day: Date;
+  description: string;
+  amount: number;
+  category: string;
+  /** "2/10" numa parcela. */
+  installment: string | null;
+  kind: "CHARGE" | "REFUND";
+  merchantKey: string;
+};
+
+export type CardBillView = {
+  id: string;
+  card: string;
+  /** O banco do item, quando é outro nome que o do cartão. */
+  institution: string | null;
+  closedOn: Date;
+  dueDate: Date;
+  /** O que entra no mês: o gasto da fatura (spec cartões §5.3). */
+  spending: number;
+  /** O total a pagar que o banco mostra. */
+  totalAmount: number;
+  /** O gasto acima do total a pagar: o que já foi pago antes do fechamento. */
+  paidBefore: number;
+  /** O que o banco cobrou e não detalhou como compra. */
+  other: number;
+  reconciled: boolean;
+  /** Por categoria, do maior para o menor. */
+  lines: CardLine[];
+  /** As compras e os estornos, do mais novo ao mais velho. */
+  items: CardItemView[];
+};
+
+export type CardConnectionInfo = { label: string; accounts: readonly CardAccount[] };
+
+type Categorize = {
+  rules: readonly CardRule[];
+  categories: ReadonlyMap<string, CategoryDef>;
+};
+
+const isSpending = (tx: CardTransaction) => tx.kind === "CHARGE" || tx.kind === "REFUND";
+
+/** Soma por categoria, em centavos, do maior para o menor (empate pela chave). */
+function linesOf(items: readonly { category: string; amount: number }[]): CardLine[] {
+  const sums = new Map<string, number>();
+  for (const item of items) {
+    sums.set(item.category, (sums.get(item.category) ?? 0) + toCents(item.amount));
+  }
+  return [...sums]
+    .map(([category, cents]) => ({ category, amount: fromCents(cents) }))
+    .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
+}
+
+function itemOf(tx: CardTransaction, input: Categorize): CardItemView {
+  return {
+    id: tx.id,
+    day: tx.date,
+    description: tx.description,
+    amount: tx.amount,
+    category: cardCategoryOf(tx, input.rules, input.categories),
+    installment: tx.installment ? `${tx.installment.number}/${tx.installment.total}` : null,
+    kind: tx.kind === "REFUND" ? "REFUND" : "CHARGE",
+    merchantKey: tx.merchantKey,
+  };
+}
+
+/** As faturas fechadas de `startMonth` até hoje, da mais nova para a mais velha. */
+export function closedBills(
+  input: Categorize & {
+    startMonth: string;
+    today: Date;
+    connections: readonly CardConnectionInfo[];
+    bills: readonly CardBill[];
+    transactions: readonly CardTransaction[];
+  },
+): CardBillView[] {
+  const views: CardBillView[] = [];
+  for (const bill of input.bills) {
+    const closedOn = billClosingDay(bill, input.transactions);
+    if (closedOn > input.today || monthKeyOfTradeDate(closedOn) < input.startMonth) continue;
+    const connection = input.connections.find((conn) =>
+      conn.accounts.some((account) => account.accountId === bill.accountId),
+    );
+    const card =
+      connection?.accounts.find((account) => account.accountId === bill.accountId)?.name ??
+      "Cartão";
+    const spending = billSpending(bill, input.bills, input.transactions);
+    const items = input.transactions
+      .filter((tx) => tx.billId === bill.billId && tx.accountId === bill.accountId)
+      .filter(isSpending)
+      .map((tx) => itemOf(tx, input))
+      .sort((a, b) => b.day.getTime() - a.day.getTime());
+    const lines = linesOf(items);
+    const itemized = lines.reduce((sum, line) => sum + toCents(line.amount), 0);
+    const paidBefore = toCents(spending.spending) - toCents(bill.totalAmount);
+    views.push({
+      id: bill.id,
+      card,
+      institution: connection && connection.label !== card ? connection.label : null,
+      closedOn,
+      dueDate: bill.dueDate,
+      spending: spending.spending,
+      totalAmount: bill.totalAmount,
+      paidBefore: paidBefore > 0 ? fromCents(paidBefore) : 0,
+      other: fromCents(toCents(spending.spending) - itemized),
+      reconciled: spending.reconciled,
+      lines,
+      items,
+    });
+  }
+  return views.sort(
+    (a, b) => b.closedOn.getTime() - a.closedOn.getTime() || a.card.localeCompare(b.card),
+  );
+}
+
+/** O que a fatura leva ao replay: as linhas e os outros da fatura em Outros gastos. */
+export function billLines(bill: CardBillView): CardLine[] {
+  return bill.other === 0
+    ? bill.lines
+    : [...bill.lines, { category: "outros-gastos", amount: bill.other }];
+}
+
+/** As compras do mês (pelo dia da compra), por categoria: o ritmo diário (spec cartões §6.3). */
+export function monthPurchases(
+  input: Categorize & { month: string; transactions: readonly CardTransaction[] },
+): { lines: CardLine[]; amount: number; count: number } {
+  const items = input.transactions
+    .filter((tx) => isSpending(tx) && monthKeyOfTradeDate(tx.date) === input.month)
+    .map((tx) => itemOf(tx, input));
+  const lines = linesOf(items);
+  return {
+    lines,
+    amount: fromCents(lines.reduce((sum, line) => sum + toCents(line.amount), 0)),
+    count: items.filter((item) => item.kind === "CHARGE").length,
+  };
+}

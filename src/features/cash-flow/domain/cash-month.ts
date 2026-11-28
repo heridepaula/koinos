@@ -1,6 +1,7 @@
 import { monthKeyOfTradeDate, monthRange } from "@/shared/lib/time";
 import { B3_DIVIDENDS } from "./constants";
 import { fromCents, toCents } from "./money";
+import type { CardLine } from "./card-month";
 import type { CashEntry, CategoryDef, CategoryGroup, DividendCredit } from "./types";
 
 // O mês a mês do fluxo de caixa (spec §5.2 e §5.3): uma conta pura, refeita a cada leitura desde o
@@ -42,9 +43,15 @@ export type CashMonth = {
   passive: number;
   /** O grupo investimento (saídas). */
   invested: number;
+  /** O gasto das faturas de cartão que fecharam no mês (já dentro das saídas). */
+  cardBills: number;
+  cardBillsCount: number;
   /** Por categoria (os proventos como `proventos-b3`), do maior para o menor. */
   totals: CategoryTotal[];
 };
+
+/** Uma fatura fechada do cartão: entra no mês do fechamento, por categoria (spec cartões §6.1). */
+export type CardBillCharge = { closedOn: Date; lines: readonly CardLine[] };
 
 export type ReplayInput = {
   startMonth: string;
@@ -55,6 +62,7 @@ export type ReplayInput = {
   categories: ReadonlyMap<string, CategoryDef>;
   reserveStart: number;
   autoCoverDeficit: boolean;
+  cardBills?: readonly CardBillCharge[];
 };
 
 /** As somas de um mês, em centavos. */
@@ -72,6 +80,8 @@ type Sums = {
   fixed: number;
   passive: number;
   invested: number;
+  cardBills: number;
+  cardBillsCount: number;
   totals: Map<string, number>;
 };
 
@@ -89,6 +99,8 @@ const emptySums = (): Sums => ({
   fixed: 0,
   passive: 0,
   invested: 0,
+  cardBills: 0,
+  cardBillsCount: 0,
   totals: new Map(),
 });
 
@@ -126,6 +138,45 @@ function addEntry(sums: Sums, entry: CashEntry, categories: ReadonlyMap<string, 
   if ((group === "essencial" || group === "estilo") && category?.fixed) sums.fixed += cents;
 }
 
+/** Uma linha do cartão é uma saída daquela categoria (pode ser negativa, com estornos). */
+function addCardLine(sums: Sums, line: CardLine, categories: ReadonlyMap<string, CategoryDef>) {
+  addEntry(sums, cardLineEntry(line), categories);
+}
+
+const cardLineEntry = (line: CardLine): CashEntry => ({
+  id: "",
+  direction: "OUT",
+  category: line.category,
+  amount: line.amount,
+  date: new Date(0),
+  description: null,
+  recurring: false,
+  source: "MANUAL",
+  turnoverOf: null,
+});
+
+const consumptionOf = (s: Sums) =>
+  Math.max(0, s.essential + s.lifestyle - s.offsetEssential - s.offsetLifestyle);
+
+/**
+ * O consumo de um conjunto de lançamentos e linhas do cartão, pela mesma conta do replay: o ritmo
+ * diário usa os lançamentos do mês com as compras do mês no cartão (spec cartões §6.3).
+ */
+export function spendingOf(input: {
+  entries: readonly CashEntry[];
+  lines: readonly CardLine[];
+  categories: ReadonlyMap<string, CategoryDef>;
+}): { consumption: number; essentialNet: number; fixed: number } {
+  const sums = emptySums();
+  for (const entry of input.entries) addEntry(sums, entry, input.categories);
+  for (const line of input.lines) addCardLine(sums, line, input.categories);
+  return {
+    consumption: fromCents(consumptionOf(sums)),
+    essentialNet: fromCents(Math.max(0, sums.essential - sums.offsetEssential)),
+    fixed: fromCents(sums.fixed),
+  };
+}
+
 /** Os meses de `startMonth` a `untilMonth`, com a sobra e a reserva passando de um para o outro. */
 export function cashFlowMonths(input: ReplayInput): CashMonth[] {
   const months = monthRange(input.startMonth, input.untilMonth);
@@ -143,6 +194,15 @@ export function cashFlowMonths(input: ReplayInput): CashMonth[] {
   for (const entry of input.entries) {
     const month = sums.get(monthKeyOfTradeDate(entry.date));
     if (month) addEntry(month, entry, input.categories);
+  }
+  for (const bill of input.cardBills ?? []) {
+    const month = sums.get(monthKeyOfTradeDate(bill.closedOn));
+    if (!month) continue;
+    month.cardBillsCount += 1;
+    for (const line of bill.lines) {
+      addCardLine(month, line, input.categories);
+      month.cardBills += toCents(line.amount);
+    }
   }
 
   let carry = 0;
@@ -172,13 +232,13 @@ export function cashFlowMonths(input: ReplayInput): CashMonth[] {
       carryOut: fromCents(result + covered),
       reserveBegin: fromCents(reserve),
       reserveEnd: fromCents(available - covered),
-      consumption: fromCents(
-        Math.max(0, s.essential + s.lifestyle - s.offsetEssential - s.offsetLifestyle),
-      ),
+      consumption: fromCents(consumptionOf(s)),
       essentialNet: fromCents(Math.max(0, s.essential - s.offsetEssential)),
       fixedConsumption: fromCents(s.fixed),
       passive: fromCents(s.passive),
       invested: fromCents(s.invested),
+      cardBills: fromCents(s.cardBills),
+      cardBillsCount: s.cardBillsCount,
       totals: [...s.totals]
         .map(([key, cents]) => ({ key, amount: fromCents(cents) }))
         .sort((a, b) => b.amount - a.amount || a.key.localeCompare(b.key)),

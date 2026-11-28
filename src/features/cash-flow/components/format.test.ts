@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  billSubtitle,
+  connectionStatusText,
+  purchasesCount,
+  syncErrorText,
   dividendsHref,
   launchedText,
   PACE_LABELS,
@@ -69,5 +73,55 @@ describe("os textos da virada e dos fixos", () => {
 
   it("os proventos do mês, na página de Proventos", () => {
     expect(dividendsHref("2026-10")).toBe("/proventos?mes=2026-10");
+  });
+});
+
+describe("os textos dos cartões", () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it("billSubtitle: o banco, o fechamento e o vencimento", () => {
+    expect(
+      billSubtitle({
+        institution: "BANCO INTER",
+        closedOn: day("2026-11-23"),
+        dueDate: day("2026-12-01"),
+      }),
+    ).toBe("BANCO INTER · fechou em 23/11 · vence em 01/12");
+    expect(
+      billSubtitle({ institution: null, closedOn: day("2026-11-05"), dueDate: day("2026-11-15") }),
+    ).toBe("fechou em 05/11 · vence em 15/11");
+  });
+
+  it("purchasesCount no singular e no plural", () => {
+    expect(purchasesCount(1)).toBe("1 compra");
+    expect(purchasesCount(110)).toBe("110 compras");
+  });
+
+  it("cada código de erro tem texto", () => {
+    for (const code of ["NOT_FOUND", "UNAUTHORIZED", "UNAVAILABLE", "INVALID_DATA"] as const) {
+      expect(syncErrorText(code).length).toBeGreaterThan(10);
+    }
+  });
+
+  it("connectionStatusText pelo estado", () => {
+    const base = {
+      id: "c1",
+      label: "BANCO INTER",
+      cards: ["BLACK"],
+      lastSyncAt: new Date("2026-11-28T17:20:00Z"),
+      itemUpdatedAt: new Date("2026-11-28T12:30:00Z"),
+      error: null,
+      canRefresh: true,
+    };
+    expect(connectionStatusText({ ...base, state: "READING" })).toBe("Lendo a Pluggy…");
+    expect(connectionStatusText({ ...base, state: "NEVER", lastSyncAt: null })).toBe(
+      "Ainda não lido.",
+    );
+    expect(connectionStatusText({ ...base, state: "OK" })).toBe(
+      "Lido em 28/11 às 14:20 · a Pluggy atualizou em 28/11 às 09:30",
+    );
+    expect(connectionStatusText({ ...base, state: "ERROR", error: "NOT_FOUND" })).toBe(
+      `Falhou em 28/11 às 14:20: ${syncErrorText("NOT_FOUND")}`,
+    );
   });
 });

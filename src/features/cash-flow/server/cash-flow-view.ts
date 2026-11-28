@@ -31,6 +31,7 @@ export const getCashFlowView = cache(
         entries: state.entries,
         customCategories: state.customCategories,
         dividends: state.dividends,
+        cards: state.cards,
         ledger: state.ledger,
         forecastAsOf: forecast?.asOf ?? null,
         monthlyYield: null,
@@ -48,6 +49,8 @@ export const getCashFlowView = cache(
       "koinos.view.entries": view.configured ? view.entries.length : 0,
       "koinos.view.months": view.configured ? view.months.length : 0,
       "koinos.cash_flow.turnover_pending": view.configured && view.turnover !== null,
+      "koinos.cash_flow.card_bills": view.configured ? view.cards.bills.length : 0,
+      "koinos.cash_flow.card_connections": view.configured ? view.cardSetup.connections.length : 0,
     }),
   ),
 );

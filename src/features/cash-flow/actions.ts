@@ -11,6 +11,7 @@ import {
   parseTradeDate,
   todayTradeDate,
 } from "@/shared/lib/time";
+import { isCardCategory } from "./domain/card-categories";
 import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
 import { recurringSuggestions } from "./domain/recurring";
 import { maxTurnoverAporte, pendingTurnover } from "./domain/turnover";
@@ -24,6 +25,7 @@ import {
 } from "./domain/validate";
 import { replayCashFlow } from "./domain/view";
 import {
+  cardCategoryInputSchema,
   categoryInputSchema,
   deleteEntrySchema,
   entryInputSchema,
@@ -41,6 +43,7 @@ import {
   listCashFlowEntries,
   listCustomCategories,
   markTurnoverReviewed,
+  saveCardRule,
   saveCashFlowSettings,
   updateCashFlowEntry,
   updateCustomCategory,
@@ -248,6 +251,7 @@ export const resolveTurnoverAction = authActionClient
       entries: state.entries,
       customCategories: state.customCategories,
       dividends: state.dividends,
+      cards: state.cards,
     });
     const pending = pendingTurnover({
       months,
@@ -280,4 +284,32 @@ export const resolveTurnoverAction = authActionClient
     }
     refresh();
     return { amount: null };
+  });
+
+/** A categoria de uma compra do cartão, só dela ou das próximas do mesmo estabelecimento. */
+export const setCardCategoryAction = authActionClient
+  .metadata({ actionName: "setCardCategory" })
+  .inputSchema(cardCategoryInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const state = await loadCashFlowState(ctx.tenant);
+    if (!state.settings) throw new ActionError(NOT_CONFIGURED);
+    const tx = state.cards.transactions.find((item) => item.id === parsedInput.id);
+    if (!tx) throw new ActionError("Compra não encontrada.");
+    const categories = buildCategories(state.customCategories, state.settings.hiddenCategories);
+    if (!isCardCategory(categories.get(parsedInput.category))) {
+      throw new ActionError("Escolha uma categoria de gasto.");
+    }
+    const byMerchant = parsedInput.scope === "MERCHANT" && tx.merchantKey !== "";
+    await saveCardRule(
+      portfolioId,
+      {
+        scope: byMerchant ? "MERCHANT" : "TX",
+        key: byMerchant ? tx.merchantKey : tx.id,
+        category: parsedInput.category,
+      },
+      byMerchant ? tx.id : null,
+    );
+    refresh();
+    return { ok: true as const };
   });

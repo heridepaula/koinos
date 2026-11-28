@@ -17,6 +17,7 @@ export function CategoryPicker({
   keep,
   name,
   invalid = false,
+  only,
 }: {
   categories: ReadonlyMap<string, CategoryDef>;
   direction: Direction;
@@ -26,8 +27,12 @@ export function CategoryPicker({
   keep?: string;
   name: string;
   invalid?: boolean;
+  /** Só as categorias que passam no filtro (a compra do cartão só vai para gasto). */
+  only?: (category: CategoryDef) => boolean;
 }) {
-  const list = pickableCategories(categories, direction, keep);
+  const list = pickableCategories(categories, direction, keep).filter(
+    (category) => !only || only(category),
+  );
   return (
     <div className="@container/picker grid gap-4" aria-invalid={invalid || undefined}>
       {GROUPS_BY_DIRECTION[direction].map((group) => {

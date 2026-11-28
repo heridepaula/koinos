@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "@/features/transactions";
 import type { CashEntry, CashFlowSettings, DividendCredit } from "./types";
-import { buildCashFlowView } from "./view";
+import { buildCashFlowView, cardsSince } from "./view";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
@@ -163,5 +163,104 @@ describe("buildCashFlowView", () => {
   it("o mês do lançamento mais antigo", () => {
     expect(view().earliestEntryMonth).toBe("2026-09");
     expect(view({ entries: [] }).earliestEntryMonth).toBeNull();
+  });
+});
+
+describe("os cartões na tela", () => {
+  const card = {
+    id: "c1",
+    label: "BANCO INTER",
+    accounts: [
+      { accountId: "bank", type: "BANK", name: "BANCO INTER", brand: null },
+      { accountId: "card", type: "CREDIT", name: "BLACK", brand: "MASTERCARD" },
+    ],
+    itemStatus: "UPDATED",
+    itemUpdatedAt: day("2026-11-27"),
+    lastSyncStartedAt: new Date("2026-11-27T11:00:00Z"),
+    lastSyncAt: new Date("2026-11-27T11:01:00Z"),
+    lastSyncError: null,
+  };
+  const bill = {
+    id: "doc-b1",
+    billId: "b1",
+    accountId: "card",
+    dueDate: day("2026-12-01"),
+    closingDate: day("2026-11-23"),
+    totalAmount: 2_000,
+    minimumPayment: null,
+  };
+  let n = 0;
+  const tx = (iso: string, amount: number, billId: string | null, categoryId = "10000000") => {
+    n += 1;
+    return {
+      id: `t${n}`,
+      accountId: "card",
+      billId,
+      date: day(iso),
+      amount,
+      description: "LOJA",
+      merchantKey: "LOJA",
+      categoryId,
+      status: "POSTED" as const,
+      kind: amount > 0 ? ("CHARGE" as const) : ("REFUND" as const),
+      installment: null,
+    };
+  };
+  const cards = {
+    enabled: true,
+    connections: [card],
+    bills: [bill],
+    rules: [],
+    transactions: [
+      tx("2026-10-25", 1_500, "b1"),
+      tx("2026-11-10", 500, "b1"),
+      tx("2026-11-26", 300, null, "11010000"),
+      tx("2026-10-12", 250, null),
+    ],
+  };
+
+  it("o ritmo de novembro usa as compras de novembro, não a fatura de 23/11", () => {
+    const nov = view({ cards });
+    expect(nov.cashMonth.outflows).toBe(5_000);
+    expect(nov.cashMonth.cardBills).toBe(2_000);
+    expect(nov.spending).toEqual({ consumption: 3_800, fixed: 3_000 });
+    expect(nov.pacing?.spent).toBe(3_800);
+    expect(nov.cards.purchases).toEqual({ amount: 800, count: 2 });
+    expect(nov.cards.bills.map((b) => [b.id, b.spending, b.card])).toEqual([
+      ["doc-b1", 2_000, "BLACK"],
+    ]);
+  });
+
+  it("o % do teto de outubro (fechado) usa as compras de outubro", () => {
+    const oct = view({ cards, requestedMonth: "2026-10" });
+    expect(oct.spending.consumption).toBe(500 + 1_500 + 250);
+    expect(oct.budgetUse).toBe(2_250 / 6_000);
+    expect(oct.cards.bills).toEqual([]);
+  });
+
+  it("a conexão vai para a tela sem o id da Pluggy", () => {
+    const [conn] = view({ cards }).cardSetup.connections;
+    expect(conn).toEqual({
+      id: "c1",
+      label: "BANCO INTER",
+      cards: ["BLACK"],
+      state: "OK",
+      lastSyncAt: new Date("2026-11-27T11:01:00Z"),
+      itemUpdatedAt: day("2026-11-27"),
+      error: null,
+      canRefresh: true,
+    });
+    expect(JSON.stringify(view({ cards }))).not.toContain('"b1"');
+  });
+
+  it("sem cartão, o ritmo é o de antes e não há compras", () => {
+    const plain = view();
+    expect(plain.cards).toEqual({ bills: [], purchases: null });
+    expect(plain.spending).toEqual({ consumption: 3_000, fixed: 3_000 });
+    expect(plain.cardSetup).toEqual({ enabled: false, connections: [] });
+  });
+
+  it("cardsSince: o 1º dia do mês anterior ao início", () => {
+    expect(cardsSince("2026-11")).toEqual(day("2026-10-01"));
   });
 });

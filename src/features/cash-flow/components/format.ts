@@ -1,7 +1,10 @@
 import { NOMINAL_ANNUAL_RETURN, type YieldSource } from "@/features/independence";
 import { formatPercent } from "@/shared/lib/format";
-import { addMonths } from "@/shared/lib/time";
+import type { CardSyncErrorCode } from "@/features/credit-cards";
+import { addMonths, SAO_PAULO_TZ } from "@/shared/lib/time";
+import type { CardBillView } from "../domain/card-month";
 import type { PaceStatus } from "../domain/pacing";
+import type { CardConnectionView } from "../domain/view";
 
 // Textos curtos da tela do fluxo de caixa, puros para testar.
 
@@ -61,4 +64,59 @@ export function dividendsHref(month: string): string {
 export function startMonthChoices(currentMonth: string, keep: string | null): string[] {
   const choices = Array.from({ length: 24 }, (_, index) => addMonths(currentMonth, -index));
   return keep !== null && keep < choices[choices.length - 1]! ? [...choices, keep] : choices;
+}
+
+const dayMonth = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "UTC",
+});
+const dayMonthTime = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: SAO_PAULO_TZ,
+});
+
+/** "28/11 às 14:20", no horário de São Paulo. */
+function whenText(instant: Date): string {
+  return dayMonthTime.format(instant).replace(", ", " às ");
+}
+
+/** A linha de baixo da fatura: "BANCO INTER · fechou em 23/11 · vence em 01/12". */
+export function billSubtitle(
+  bill: Pick<CardBillView, "institution" | "closedOn" | "dueDate">,
+): string {
+  const dates = `fechou em ${dayMonth.format(bill.closedOn)} · vence em ${dayMonth.format(bill.dueDate)}`;
+  return bill.institution ? `${bill.institution} · ${dates}` : dates;
+}
+
+/** "1 compra", "110 compras". */
+export function purchasesCount(count: number): string {
+  return count === 1 ? "1 compra" : `${count} compras`;
+}
+
+const SYNC_ERRORS: Record<CardSyncErrorCode, string> = {
+  NOT_FOUND: "a Pluggy não achou esse item. Confira o ID no painel da Pluggy.",
+  UNAUTHORIZED: "a Pluggy recusou as credenciais do servidor (Client ID e Secret).",
+  UNAVAILABLE: "a Pluggy não respondeu. A próxima leitura tenta de novo.",
+  INVALID_DATA: "a Pluggy mandou uma resposta que não deu para ler.",
+};
+
+export function syncErrorText(code: CardSyncErrorCode): string {
+  return SYNC_ERRORS[code];
+}
+
+/** O estado de uma conexão no Configurar. */
+export function connectionStatusText(conn: CardConnectionView): string {
+  if (conn.state === "READING") return "Lendo a Pluggy…";
+  if (conn.state === "NEVER" || conn.lastSyncAt === null) return "Ainda não lido.";
+  if (conn.state === "ERROR" && conn.error) {
+    return `Falhou em ${whenText(conn.lastSyncAt)}: ${syncErrorText(conn.error)}`;
+  }
+  const updated = conn.itemUpdatedAt
+    ? ` · a Pluggy atualizou em ${whenText(conn.itemUpdatedAt)}`
+    : "";
+  return `Lido em ${whenText(conn.lastSyncAt)}${updated}`;
 }

@@ -15,7 +15,8 @@ export type { Pacing, PaceStatus } from "./domain/pacing";
 export type { FreedomSummary } from "./domain/ratios";
 export type { PendingTurnover } from "./domain/turnover";
 export type { RecurringSuggestion } from "./domain/recurring";
-export type { CashFlowView, ConfiguredCashFlowView } from "./domain/view";
+export type { CardConnectionView, CashFlowView, ConfiguredCashFlowView } from "./domain/view";
+export type { CardBillView, CardItemView, CardLine } from "./domain/card-month";
 export type {
   CashEntry,
   CashFlowSettings,

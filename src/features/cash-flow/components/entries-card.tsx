@@ -24,11 +24,13 @@ import { Spinner } from "@/shared/ui/spinner";
 import { launchRecurringAction } from "../actions";
 import { newEntryDate } from "../domain/calendar";
 import { B3_CATEGORY } from "../domain/categories";
+import type { CardBillView } from "../domain/card-month";
 import type { CashEntry, CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
+import { CardBillDialog } from "./card-bill-dialog";
 import { CategoryTile } from "./category-tile";
 import { EntryDialog } from "./entry-dialog";
-import { dividendsHref, launchedText } from "./format";
+import { billSubtitle, dividendsHref, launchedText } from "./format";
 
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   weekday: "short",
@@ -71,7 +73,7 @@ export function EntriesCard({
 }: {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions"
+    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions" | "cards"
   >;
 }) {
   const categories = useMemo(
@@ -81,6 +83,8 @@ export function EntriesCard({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CashEntry | null>(null);
   const [newDate, setNewDate] = useState("");
+  const [bill, setBill] = useState<CardBillView | null>(null);
+  const [billOpen, setBillOpen] = useState(false);
   const openNew = () => {
     // No evento, nunca no render: hoje em São Paulo, ou o último dia do mês passado que está na tela.
     setNewDate(toIsoDate(newEntryDate(view.month, todayTradeDate(new Date()))));
@@ -156,6 +160,26 @@ export function EntriesCard({
           <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link>
 
+        {view.cards.bills.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              setBill(item);
+              setBillOpen(true);
+            }}
+            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <CategoryTile icon="credit-card" group="estilo" size="md" />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate text-sm font-medium">Fatura {item.card}</span>
+              <span className="text-footnote text-muted-foreground">{billSubtitle(item)}</span>
+            </span>
+            <Amount entry={{ direction: "OUT", amount: item.spending }} />
+            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          </button>
+        ))}
+
         {days.map((group) => (
           <section key={group.day} className="grid gap-1">
             <h3 className="px-2 text-footnote font-medium text-muted-foreground first-letter:uppercase">
@@ -216,6 +240,12 @@ export function EntriesCard({
           </Button>
         ) : null}
       </CardContent>
+      <CardBillDialog
+        bill={bill}
+        open={billOpen}
+        onOpenChange={setBillOpen}
+        categories={categories}
+      />
       <EntryDialog
         open={open}
         onOpenChange={setOpen}

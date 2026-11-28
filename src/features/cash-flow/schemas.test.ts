@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cardCategoryInputSchema,
   categoryInputSchema,
   entryInputSchema,
   settingsInputSchema,
@@ -104,5 +105,15 @@ describe("turnoverInputSchema", () => {
     expect(turnoverInputSchema.safeParse({ month: "2026-10", choice: "ACUMULAR" }).success).toBe(
       true,
     );
+  });
+});
+
+describe("cardCategoryInputSchema", () => {
+  const ok = { id: "665f1c2b9a1e4b0012345678", category: "mercado", scope: "MERCHANT" };
+  it("a compra, a categoria e o escopo", () => {
+    expect(cardCategoryInputSchema.safeParse(ok).success).toBe(true);
+    expect(cardCategoryInputSchema.safeParse({ ...ok, scope: "ALL" }).success).toBe(false);
+    expect(cardCategoryInputSchema.safeParse({ ...ok, id: "t1" }).success).toBe(false);
+    expect(cardCategoryInputSchema.safeParse({ ...ok, category: "" }).success).toBe(false);
   });
 });
