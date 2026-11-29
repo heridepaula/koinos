@@ -46,6 +46,12 @@ consumo)` (`netInflowsCents`, `ratios.ts`). O saldo não muda.
 > Quando sobra, a linha de baixo fica mais curta e "Ficou na conta" vem escrito embaixo; quando
 > falta, a de cima fica mais curta e o aviso do que o mês usou além do que entrou continua. Os meses
 > de previsão usam as mesmas linhas ("Deve entrar" e "Já vai sair", `FlowBars`).
+>
+> No mesmo dia, o dono escolheu juntar as duas num gráfico só (opção 2 de quatro analisadas:
+> divergente, barra com marcador, Sankey e cascata): `FlowBar` é a barra das saídas com um traço
+> onde as entradas chegam; o que sobra até o traço fica verde-claro ("Ficou na conta", ou "Livre"
+> na previsão) e o que passa dele fica hachurado ("Faltou"). As entradas por grupo vêm escritas
+> embaixo, ao lado do traço.
 
 `destinationSplit`: as entradas líquidas divididas em consumo, investido, reserva (guardado −
 resgatado, se positivo) e o que ficou na conta (o resto, se positivo). As frações são sobre a soma

@@ -39,83 +39,138 @@ const INCOME_COLORS: Record<IncomeKey, string> = {
 };
 
 export type FlowSegment = { key: string; label: string; amount: number; color: string };
-export type FlowRow = { label: string; segments: readonly FlowSegment[] };
+
+const HATCH = "repeating-linear-gradient(135deg, var(--background) 0 2px, transparent 2px 6px)";
 
 /**
- * Linhas empilhadas na mesma escala (a maior delas ocupa a largura toda): "Entrou" e "Saiu" lado a
- * lado mostram de relance quando saiu mais do que entrou. Só CSS, sem Recharts. O nome acessível
- * traz só as porcentagens, para o modo privacidade não vazar valores.
+ * Entrada e saída num gráfico só (opção 2, escolha do dono de 2026-11-29): a barra das saídas, com um
+ * traço onde as entradas chegam. Quando sobra, o espaço até o traço fica verde-claro ("Ficou na
+ * conta"); quando falta, o que passa do traço fica hachurado ("Faltou"). A barra maior ocupa a
+ * largura toda. Só CSS, sem Recharts; o nome acessível não leva valores (modo privacidade).
  */
-export function FlowBars({ rows }: { rows: readonly FlowRow[] }) {
-  const totals = rows.map((row) => row.segments.reduce((sum, segment) => sum + segment.amount, 0));
-  const scale = Math.max(0, ...totals);
+export function FlowBar({
+  incomeLabel,
+  leftLabel = "Ficou na conta",
+  income,
+  outflows,
+}: {
+  /** "Entrou" ou, na previsão, "Deve entrar". */
+  /** O nome do que sobra até o traço: "Ficou na conta", ou "Livre" na previsão. */
+  leftLabel?: string;
+  incomeLabel: string;
+  income: readonly FlowSegment[];
+  outflows: readonly FlowSegment[];
+}) {
+  const sum = (items: readonly FlowSegment[]) =>
+    items.reduce((total, item) => total + item.amount, 0);
+  const inTotal = sum(income);
+  const outTotal = sum(outflows);
+  const scale = Math.max(inTotal, outTotal);
   if (scale <= 0) {
     return <p className="text-footnote text-muted-foreground">Nada entrou nem saiu neste mês.</p>;
   }
+  const visible = outflows.filter((item) => item.amount > 0);
+  const sources = income.filter((item) => item.amount > 0);
+  const left = outTotal < inTotal ? inTotal - outTotal : 0;
+  const missing = outTotal > inTotal ? outTotal - inTotal : 0;
+  const pct = (value: number) => `${(value / scale) * 100}%`;
+  const summary =
+    inTotal > 0
+      ? `Saiu ${formatPercent(outTotal / inTotal, 0)} do que entrou`
+      : "Nada entrou no mês";
   return (
-    <div className="grid gap-4">
-      {rows.map((row, index) => {
-        const total = totals[index]!;
-        const visible = row.segments.filter((segment) => segment.amount > 0);
-        return (
-          <div key={row.label} className="grid gap-2">
-            <div className="flex items-baseline justify-between gap-3 text-footnote">
-              <span className="font-medium">{row.label}</span>
-              <span className="font-medium tabular-nums">
-                <Sensitive>{formatBRL(total)}</Sensitive>
-              </span>
-            </div>
-            <div
-              role="img"
-              aria-label={`${row.label}: ${
-                visible.length === 0
-                  ? "nada"
-                  : visible
-                      .map(
-                        (segment) =>
-                          `${segment.label} ${formatPercent(total > 0 ? segment.amount / total : 0, 0)}`,
-                      )
-                      .join(", ")
-              }`}
-              className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted"
-            >
-              {visible.map((segment) => (
-                <span
-                  key={segment.key}
-                  className={cn("h-full min-w-1", segment.color)}
-                  style={{ width: `${(segment.amount / scale) * 100}%` }}
-                />
-              ))}
-            </div>
-            {visible.length > 0 ? (
-              <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-footnote">
-                {visible.map((segment) => (
-                  <li key={segment.key} className="flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn("size-2 shrink-0 rounded-full", segment.color)}
-                    />
-                    <span className="text-muted-foreground">{segment.label}</span>
-                    <span className="font-medium tabular-nums">
-                      <Sensitive>{formatBRL(segment.amount)}</Sensitive>
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">
-                      {formatPercent(total > 0 ? segment.amount / total : 0, 0)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        );
-      })}
+    <div className="grid gap-2">
+      <div
+        role="img"
+        aria-label={`${summary}${
+          visible.length > 0
+            ? `: ${visible
+                .map((item) => `${item.label} ${formatPercent(item.amount / outTotal, 0)}`)
+                .join(", ")}`
+            : ""
+        }`}
+        className="relative h-3 rounded-full bg-muted"
+      >
+        <div className="flex h-full gap-0.5 overflow-hidden rounded-full">
+          {visible.map((item) => (
+            <span
+              key={item.key}
+              className={cn("h-full min-w-1", item.color)}
+              style={{ width: pct(item.amount) }}
+            />
+          ))}
+          {left > 0 ? <span className="h-full bg-chart-3/40" style={{ width: pct(left) }} /> : null}
+        </div>
+        {missing > 0 ? (
+          // O que passou das entradas, hachurado por cima das saídas.
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 rounded-r-full"
+            style={{ left: pct(inTotal), backgroundImage: HATCH }}
+          />
+        ) : null}
+        {inTotal > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 h-6 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+            style={{ left: pct(inTotal) }}
+          />
+        ) : null}
+      </div>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-footnote">
+        {visible.map((item) => (
+          <li key={item.key} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", item.color)} />
+            <span className="text-muted-foreground">{item.label}</span>
+            <span className="font-medium tabular-nums">
+              <Sensitive>{formatBRL(item.amount)}</Sensitive>
+            </span>
+          </li>
+        ))}
+        {left > 0 ? (
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-chart-3/40" />
+            <span className="text-muted-foreground">{leftLabel}</span>
+            <span className="font-medium tabular-nums">
+              <Sensitive>{formatBRL(left)}</Sensitive>
+            </span>
+          </li>
+        ) : null}
+        {missing > 0 ? (
+          <li className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="size-2 shrink-0 rounded-full bg-muted-foreground/40"
+            />
+            <span className="text-muted-foreground">Faltou (hachurado)</span>
+            <span className="font-medium text-loss tabular-nums">
+              <Sensitive>{formatBRL(missing)}</Sensitive>
+            </span>
+          </li>
+        ) : null}
+      </ul>
+      <p className="text-footnote text-muted-foreground">
+        <span
+          aria-hidden="true"
+          className="mr-1.5 inline-block h-3 w-0.5 rounded-full bg-foreground align-middle"
+        />
+        <span className="font-medium text-foreground">
+          {incomeLabel} <Sensitive>{formatBRL(inTotal)}</Sensitive>
+        </span>
+        {sources.map((item) => (
+          <span key={item.key}>
+            {" · "}
+            {item.label} <Sensitive>{formatBRL(item.amount)}</Sensitive>
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
 
 /**
- * De onde veio e para onde foi o dinheiro do mês (pedido do dono de 2026-11-29): "Entrou" por grupo
- * e "Saiu" por destino, na mesma escala, e o aviso quando o mês usou mais do que entrou.
+ * De onde veio e para onde foi o dinheiro do mês: as saídas numa barra, com o traço das entradas
+ * (pedido do dono de 2026-11-29).
  */
 export function DestinationBar({
   destination,
@@ -124,48 +179,23 @@ export function DestinationBar({
   destination: Destination;
   income: IncomeSplit;
 }) {
-  const { segments, shortfall } = destination;
   return (
-    <div className="grid gap-3">
-      <FlowBars
-        rows={[
-          {
-            label: "Entrou",
-            segments: income.segments.map((segment) => ({
-              key: segment.key,
-              label: INCOME_LABELS[segment.key],
-              amount: segment.amount,
-              color: INCOME_COLORS[segment.key],
-            })),
-          },
-          {
-            label: "Saiu",
-            segments: segments
-              .filter((segment) => segment.key !== "sobra")
-              .map((segment) => ({
-                key: segment.key,
-                label: DESTINATION_LABELS[segment.key],
-                amount: segment.amount,
-                color: COLORS[segment.key],
-              })),
-          },
-        ]}
-      />
-      {segments.some((segment) => segment.key === "sobra") ? (
-        <p className="text-footnote text-muted-foreground">
-          {DESTINATION_LABELS.sobra}:{" "}
-          <Sensitive>
-            {formatBRL(segments.find((segment) => segment.key === "sobra")!.amount)}
-          </Sensitive>
-          .
-        </p>
-      ) : null}
-      {shortfall > 0 ? (
-        <p className="text-footnote text-muted-foreground">
-          O mês usou <Sensitive>{formatBRL(shortfall)}</Sensitive> além do que entrou, do saldo
-          acumulado ou da reserva.
-        </p>
-      ) : null}
-    </div>
+    <FlowBar
+      incomeLabel="Entrou"
+      income={income.segments.map((segment) => ({
+        key: segment.key,
+        label: INCOME_LABELS[segment.key],
+        amount: segment.amount,
+        color: INCOME_COLORS[segment.key],
+      }))}
+      outflows={destination.segments
+        .filter((segment) => segment.key !== "sobra")
+        .map((segment) => ({
+          key: segment.key,
+          label: DESTINATION_LABELS[segment.key],
+          amount: segment.amount,
+          color: COLORS[segment.key],
+        }))}
+    />
   );
 }

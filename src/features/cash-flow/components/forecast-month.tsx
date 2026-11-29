@@ -29,7 +29,7 @@ import type { FreedomSummary } from "../domain/ratios";
 import type { CategoryDef } from "../domain/types";
 import type { MerchantGroupsView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
-import { FlowBars } from "./destination-bar";
+import { FlowBar } from "./destination-bar";
 import { ratioText } from "./format";
 import { InfoButton } from "./info-button";
 import { MerchantGroupedList } from "./merchant-grouped-list";
@@ -151,41 +151,28 @@ export function ForecastMonth({
     const items = forecast.installments.filter((item) => item.card === card);
     return { card, items, amount: total(items) };
   });
-  // As duas linhas na mesma escala, como nos outros meses: o que deve entrar e o que já vai sair.
-  const flows = [
+  // A barra única dos outros meses: o que já vai sair, com o traço do que deve entrar.
+  const incomeFlows = [
     {
-      label: "Deve entrar",
-      segments: [
-        {
-          key: "proventos",
-          label: "Proventos previstos",
-          amount: forecast.dividends.amount,
-          color: "bg-chart-2",
-        },
-        {
-          key: "fixas-in",
-          label: "Entradas fixas",
-          amount: total(forecast.recurringIn),
-          color: "bg-chart-6",
-        },
-      ],
+      key: "proventos",
+      label: "Proventos previstos",
+      amount: forecast.dividends.amount,
+      color: "bg-chart-2",
     },
     {
-      label: "Já vai sair",
-      segments: [
-        {
-          key: "parcelas",
-          label: "Parcelas",
-          amount: forecast.installmentsTotal,
-          color: "bg-chart-5",
-        },
-        {
-          key: "fixas-out",
-          label: "Saídas fixas",
-          amount: forecast.recurringOutTotal,
-          color: "bg-chart-4",
-        },
-      ],
+      key: "fixas-in",
+      label: "Entradas fixas",
+      amount: total(forecast.recurringIn),
+      color: "bg-chart-6",
+    },
+  ];
+  const outFlows = [
+    { key: "parcelas", label: "Parcelas", amount: forecast.installmentsTotal, color: "bg-chart-5" },
+    {
+      key: "fixas-out",
+      label: "Saídas fixas",
+      amount: forecast.recurringOutTotal,
+      color: "bg-chart-4",
     },
   ];
 
@@ -231,7 +218,12 @@ export function ForecastMonth({
           </div>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <FlowBars rows={flows} />
+          <FlowBar
+            incomeLabel="Deve entrar"
+            leftLabel="Livre"
+            income={incomeFlows}
+            outflows={outFlows}
+          />
           {forecast.recurringIn.length === 0 ? (
             <p className="rounded-xl bg-warn/8 px-3 py-2.5 text-footnote dark:bg-warn/10">
               Nenhuma entrada fixa prevista: marque o salário como &quot;repete todo mês&quot; ao
