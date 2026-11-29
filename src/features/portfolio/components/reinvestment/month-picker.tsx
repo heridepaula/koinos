@@ -16,7 +16,16 @@ import { NativeSelect } from "@/shared/ui/native-select";
  * select controlado voltava ao mês antigo até a resposta chegar, e pelo teclado só andava um
  * mês por requisição. Enquanto o mês novo carrega, um indicador avisa.
  */
-export function MonthPicker({ month, months }: { month: string; months: readonly string[] }) {
+export function MonthPicker({
+  month,
+  months,
+  labels,
+}: {
+  month: string;
+  months: readonly string[];
+  /** Um rótulo próprio para alguns meses (o fluxo de caixa marca os de previsão). */
+  labels?: Readonly<Record<string, string>>;
+}) {
   const [loading, startTransition] = useTransition();
   const [requested, setMonth] = useQueryState(
     "mes",
@@ -49,7 +58,7 @@ export function MonthPicker({ month, months }: { month: string; months: readonly
         >
           {months.map((key) => (
             <option key={key} value={key}>
-              {formatMonth(key)}
+              {labels?.[key] ?? formatMonth(key)}
             </option>
           ))}
         </NativeSelect>

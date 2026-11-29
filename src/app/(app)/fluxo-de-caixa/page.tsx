@@ -7,7 +7,7 @@ import {
   CashFlowSummaryCards,
   EntriesCard,
   HeroCard,
-  InstallmentsCard,
+  ForecastMonth,
   MerchantReview,
   SettingsDialog,
   TurnoverCard,
@@ -15,6 +15,7 @@ import {
 } from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
+import { formatMonth } from "@/shared/lib/format";
 import { CardSkeleton } from "@/shared/components/skeletons";
 
 export const metadata: Metadata = { title: "Fluxo de caixa" };
@@ -40,21 +41,51 @@ async function CashFlowContent({
   searchParams,
 }: Pick<PageProps<"/fluxo-de-caixa">, "searchParams">) {
   const params = await searchParams;
-  const view = await getCashFlowView(typeof params.mes === "string" ? params.mes : null);
+  const requested = typeof params.mes === "string" ? params.mes : null;
+  const view = await getCashFlowView(requested);
   if (!view.configured) return <CashFlowSetup currentMonth={view.currentMonth} />;
+  // Os meses futuros com parcelas a vencer entram no mesmo seletor, como previsão (spec
+  // parcelas-a-vencer §3): o mais novo primeiro, como os outros.
+  const forecast = (view.installments?.months ?? [])
+    .filter((item) => item.month > view.currentMonth)
+    .toReversed();
+  const forecastMonth = forecast.find((item) => item.month === requested) ?? null;
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <MonthPicker
+        month={forecastMonth?.month ?? view.month}
+        months={[...forecast.map((item) => item.month), ...view.months]}
+        labels={Object.fromEntries(
+          forecast.map((item) => [item.month, `${formatMonth(item.month)} (previsão)`]),
+        )}
+      />
+      <SettingsDialog
+        settings={view.settings}
+        categories={view.categories}
+        currentMonth={view.currentMonth}
+        cardSetup={view.cardSetup}
+      />
+    </div>
+  );
+  if (forecastMonth) {
+    return (
+      <div className="grid gap-6">
+        {header}
+        <ForecastMonth
+          month={forecastMonth.month}
+          items={forecastMonth.items}
+          budget={view.settings.monthlyBudget}
+          categories={view.categories}
+          merchantGroups={view.merchantGroups}
+        />
+      </div>
+    );
+  }
   // A ordem (spec redesign §4): a virada, a resposta do mês, os números de apoio, para onde foi e,
   // por último, os lançamentos.
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <MonthPicker month={view.month} months={view.months} />
-        <SettingsDialog
-          settings={view.settings}
-          categories={view.categories}
-          currentMonth={view.currentMonth}
-          cardSetup={view.cardSetup}
-        />
-      </div>
+      {header}
       {view.turnover ? (
         <TurnoverCard turnover={view.turnover} yieldSource={view.yieldSource} />
       ) : null}
@@ -76,17 +107,6 @@ async function CashFlowContent({
         }}
       />
       <CashFlowSummaryCards view={view} />
-      {/* As parcelas a vencer olham para a frente: só no mês atual. */}
-      {view.isCurrent ? (
-        <InstallmentsCard
-          view={{
-            installments: view.installments,
-            settings: view.settings,
-            categories: view.categories,
-            merchantGroups: view.merchantGroups,
-          }}
-        />
-      ) : null}
       <BreakdownCard
         view={{
           month: view.month,

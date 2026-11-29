@@ -2,7 +2,7 @@
 export { CashFlowSetup } from "./components/cash-flow-setup";
 export { CashFlowSummaryCards } from "./components/summary-cards";
 export { HeroCard } from "./components/hero-card";
-export { InstallmentsCard } from "./components/installments-card";
+export { ForecastMonth } from "./components/forecast-month";
 export { MerchantReview } from "./components/merchant-review";
 export { EntriesCard } from "./components/entries-card";
 export { BreakdownCard } from "./components/breakdown-card";

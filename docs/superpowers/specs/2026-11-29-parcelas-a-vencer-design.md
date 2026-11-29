@@ -34,16 +34,24 @@ que o fluxo de caixa já lê (desde o mês anterior ao início) basta.
 
 É só o que já foi comprado: compras novas entram quando acontecerem. O ritmo diário não muda (§5).
 
-## 3. A tela
+## 3. A tela (escolha do dono: no mesmo formato dos meses)
 
-- **Card "Parcelas a vencer"** na página do fluxo de caixa, abaixo dos três cards de apoio e só no
-  mês atual (a previsão olha para a frente):
-  - "R$ X já comprometidos na fatura de <mês>", com a parte do teto;
-  - barras dos próximos 6 meses, com o traço do teto do mês;
-  - o alívio ("Em fev/27 as parcelas caem para R$ 649,58: libera R$ 2.572,27 por mês");
-  - o total em aberto, o número de compras e o mês da última parcela.
-- **Folha "Ver as parcelas":** todos os meses, o primeiro aberto. Cada mês lista as parcelas por
-  loja (os grupos da §14 da spec dos cartões), com o cartão, "parcela n de N" e "termina em".
+A primeira versão era um card na página do mês atual. O dono preferiu as parcelas "no mesmo
+formato do mês corrente": os meses futuros entram no mesmo seletor de mês, depois do atual, com o
+rótulo "(previsão)" (`MonthPicker` ganhou `labels`), enquanto houver parcela a vencer. O card saiu.
+
+O mês futuro (`?mes=2026-12`, `ForecastMonth`) mostra **só as parcelas** (escolha do dono; sem
+entradas, ritmo, virada ou lançamentos):
+
+- a frase "Previsão de dez/26: só as parcelas das compras já feitas. Compras novas entram quando
+  acontecerem.";
+- Já comprometido, a parte do teto e o livre no teto, com a barra do teto;
+- **Para onde vai:** as categorias do maior para o menor, com a quantidade de parcelas e a parte;
+  cada uma abre as parcelas por loja (os grupos da §14 da spec dos cartões), com o cartão,
+  "parcela n de N" e "termina em";
+- **Faturas previstas:** o total de cada cartão, que abre do mesmo jeito.
+
+`installmentRelief` ficou no domínio, sem uso na tela por enquanto.
 
 ## 4. Dados
 
