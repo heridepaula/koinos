@@ -1,25 +1,19 @@
-import { CalendarCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { getCashFlowView } from "@/features/cash-flow/server";
 import {
   BreakdownCard,
   CashFlowSetup,
-  CashFlowSummaryCards,
   EntriesCard,
   HeroCard,
   ForecastMonth,
   MerchantReview,
+  MonthTitlePicker,
   SettingsDialog,
   TurnoverCard,
-  VillainsCard,
 } from "@/features/cash-flow/ui";
-import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
-import { formatMonth } from "@/shared/lib/format";
 import { CardSkeleton } from "@/shared/components/skeletons";
-import { Button } from "@/shared/ui/button";
 
 export const metadata: Metadata = { title: "Fluxo de caixa" };
 
@@ -47,30 +41,17 @@ async function CashFlowContent({
   const requested = typeof params.mes === "string" ? params.mes : null;
   const view = await getCashFlowView(requested);
   if (!view.configured) return <CashFlowSetup currentMonth={view.currentMonth} />;
-  // Os meses futuros com parcelas a vencer entram no mesmo seletor, como previsão (spec
-  // parcelas-a-vencer §3): o mais novo primeiro, como os outros.
-  // Os meses de previsão (spec parcelas-a-vencer §3.1) entram no mesmo seletor, o mais novo
-  // primeiro, como os outros.
-  const forecast = view.forecasts.toReversed();
-  const forecastMonth = forecast.find((item) => item.month === requested) ?? null;
+  // O mês é o título da tela e abre o ano em grade; as previsões (spec parcelas-a-vencer §3.1) ficam
+  // numa fila própria, "Próximos meses" (comitê de 2026-11-29).
+  const forecastMonth = view.forecasts.find((item) => item.month === requested) ?? null;
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2 max-md:w-full">
-        <MonthPicker
-          month={forecastMonth?.month ?? view.month}
-          months={[...forecast.map((item) => item.month), ...view.months]}
-          labels={Object.fromEntries(
-            forecast.map((item) => [item.month, `${formatMonth(item.month)} (previsão)`]),
-          )}
-        />
-        {/* Num mês passado ou de previsão, um toque volta ao mês corrente. */}
-        {forecastMonth || !view.isCurrent ? (
-          <Button variant="outline" nativeButton={false} render={<Link href="/fluxo-de-caixa" />}>
-            <CalendarCheckIcon />
-            Mês atual ({formatMonth(view.currentMonth)})
-          </Button>
-        ) : null}
-      </div>
+      <MonthTitlePicker
+        month={forecastMonth?.month ?? view.month}
+        months={view.months}
+        forecasts={view.forecasts.map((item) => item.month)}
+        currentMonth={view.currentMonth}
+      />
       <SettingsDialog
         settings={view.settings}
         categories={view.categories}
@@ -109,7 +90,9 @@ async function CashFlowContent({
           isCurrent: view.isCurrent,
           cashMonth: view.cashMonth,
           pacing: view.pacing,
-          budgetUse: view.budgetUse,
+          budget: view.budget,
+          spending: view.spending,
+          daily: view.daily,
           freedom: view.freedom,
           opportunity: view.opportunity,
           yieldSource: view.yieldSource,
@@ -119,7 +102,6 @@ async function CashFlowContent({
           categories: view.categories,
         }}
       />
-      <CashFlowSummaryCards view={view} />
       <BreakdownCard
         view={{
           month: view.month,
@@ -127,14 +109,6 @@ async function CashFlowContent({
           categories: view.categories,
           ledgerCheck: view.ledgerCheck,
           history: view.history,
-        }}
-      />
-      <VillainsCard
-        view={{
-          month: view.month,
-          isCurrent: view.isCurrent,
-          categories: view.categories,
-          cashMonth: view.cashMonth,
           spendItems: view.spendItems,
         }}
       />

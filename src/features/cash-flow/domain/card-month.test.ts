@@ -179,7 +179,7 @@ describe("monthPurchases", () => {
   it("só o mês, estorno abate, pagamento nunca; count só das compras", () => {
     expect(
       monthPurchases({ month: "2026-11", transactions: purchases, rules: [], categories: CATS }),
-    ).toEqual({
+    ).toMatchObject({
       lines: [
         { category: "mercado", amount: 100 },
         { category: "restaurantes", amount: 15 },
@@ -317,6 +317,6 @@ describe("bankOutflows (Pix e boletos da conta, spec §12)", () => {
         rules: [],
         categories: CATS,
       }),
-    ).toEqual({ lines: [], amount: 0, count: 0 });
+    ).toEqual({ lines: [], items: [], amount: 0, count: 0 });
   });
 });

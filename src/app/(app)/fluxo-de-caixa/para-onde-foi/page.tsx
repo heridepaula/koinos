@@ -1,14 +1,12 @@
-import { ArrowLeftIcon, CalendarCheckIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getCashFlowView } from "@/features/cash-flow/server";
-import { BreakdownPage } from "@/features/cash-flow/ui";
-import { MonthPicker } from "@/features/portfolio/ui";
+import { BreakdownPage, MonthTitlePicker } from "@/features/cash-flow/ui";
 import { PageHeader } from "@/shared/components/page-header";
 import { CardSkeleton } from "@/shared/components/skeletons";
-import { formatMonth } from "@/shared/lib/format";
 import { Button } from "@/shared/ui/button";
 
 export const metadata: Metadata = { title: "Para onde foi" };
@@ -51,19 +49,12 @@ async function BreakdownContent({
   if (!view.configured) redirect("/fluxo-de-caixa");
   return (
     <div className="@container grid gap-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <MonthPicker month={view.month} months={view.months} />
-        {view.isCurrent ? null : (
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<Link href="/fluxo-de-caixa/para-onde-foi" />}
-          >
-            <CalendarCheckIcon />
-            Mês atual ({formatMonth(view.currentMonth)})
-          </Button>
-        )}
-      </div>
+      <MonthTitlePicker
+        month={view.month}
+        months={view.months}
+        forecasts={[]}
+        currentMonth={view.currentMonth}
+      />
       {/* Só o que a página usa vai para o navegador. */}
       <BreakdownPage
         view={{

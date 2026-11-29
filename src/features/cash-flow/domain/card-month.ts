@@ -161,7 +161,7 @@ export function billLines(bill: CardBillView): CardLine[] {
 /** As compras do mês (pelo dia da compra), por categoria: o ritmo diário (spec cartões §6.3). */
 export function monthPurchases(
   input: Categorize & { month: string; transactions: readonly CardTransaction[] },
-): { lines: CardLine[]; amount: number; count: number } {
+): { lines: CardLine[]; items: CardItemView[]; amount: number; count: number } {
   const passThrough = passThroughIds(input.transactions, input.rules);
   const items = input.transactions
     .filter((tx) => isSpending(tx) && monthKeyOfTradeDate(tx.date) === input.month)
@@ -170,6 +170,7 @@ export function monthPurchases(
   const lines = linesOf(items);
   return {
     lines,
+    items,
     amount: fromCents(lines.reduce((sum, line) => sum + toCents(line.amount), 0)),
     count: items.filter((item) => item.kind === "CHARGE").length,
   };

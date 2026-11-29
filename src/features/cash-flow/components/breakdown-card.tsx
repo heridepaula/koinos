@@ -12,7 +12,6 @@ import { Sensitive } from "@/shared/components/sensitive";
 import { formatBRL, formatMonth } from "@/shared/lib/format";
 import { addMonths } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
 import {
   Card,
   CardAction,
@@ -29,6 +28,7 @@ import {
   WEALTH_GROUPS,
   type CategoryDelta,
 } from "../domain/insights";
+import { topVillains } from "../domain/spend-items";
 import type { CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
@@ -75,7 +75,7 @@ function SpendDelta({ delta }: { delta: number | null }) {
 type Props = {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history"
+    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "spendItems"
   >;
 };
 
@@ -101,14 +101,24 @@ export function BreakdownCard({ view }: Props) {
   const spending = deltas(CONSUMPTION_GROUPS);
   const wealth = deltas(WEALTH_GROUPS);
   const top = spending.slice(0, TOP_SPENDING);
+  const rest = spending.slice(TOP_SPENDING);
   const widest = top[0]?.amount ?? 0;
   const leak = topLeak({ history: view.history, categories });
   const leakName = leak ? categories.get(leak.key)?.name : undefined;
   const ledgerNote = ledgerCheckSpot(view.ledgerCheck) === "note";
+  // O maior vilão de cada categoria (comitê de 2026-11-29: os vilões entraram nas categorias).
+  const villainOf = (key: string) =>
+    topVillains({
+      items: view.spendItems.filter((item) => item.category === key),
+      categories,
+      consumption: view.cashMonth.consumption,
+      limit: 1,
+    })[0];
 
   const row = (item: CategoryDelta, bar: boolean) => {
     const category = categories.get(item.key);
     if (!category) return null;
+    const villain = bar ? villainOf(item.key) : undefined;
     return (
       <li key={item.key}>
         <Link
@@ -117,7 +127,14 @@ export function BreakdownCard({ view }: Props) {
         >
           <span className="flex items-center gap-3 text-sm">
             <CategoryTile icon={category.icon} group={category.group} />
-            <span className="min-w-0 flex-1 truncate">{category.name}</span>
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate">{category.name}</span>
+              {villain && villain.label !== category.name ? (
+                <span className="truncate text-footnote text-muted-foreground">
+                  Mais em {villain.label} · {money(villain.total)}
+                </span>
+              ) : null}
+            </span>
             <SpendDelta delta={item.delta} />
             <span className="w-28 text-right font-medium tabular-nums">{money(item.amount)}</span>
             <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -178,7 +195,30 @@ export function BreakdownCard({ view }: Props) {
           {top.length === 0 ? (
             <p className="px-2 text-footnote text-muted-foreground">Nenhum gasto neste mês.</p>
           ) : (
-            <ul className="grid">{top.map((item) => row(item, true))}</ul>
+            <ul className="grid">
+              {top.map((item) => row(item, true))}
+              {/* Comitê de 2026-11-29: o resto das categorias é a última linha da lista, não um
+                  botão à parte; leva à página Para onde foi. */}
+              {rest.length > 0 ? (
+                <li>
+                  <Link
+                    href={pageHref()}
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <span className="flex size-6 items-center justify-center text-footnote font-medium">
+                      +{rest.length}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      Outras {rest.length} {rest.length === 1 ? "categoria" : "categorias"}
+                    </span>
+                    <span className="w-28 text-right font-medium tabular-nums">
+                      {money(rest.reduce((sum, item) => sum + item.amount, 0))}
+                    </span>
+                    <ChevronRightIcon className="size-4" aria-hidden="true" />
+                  </Link>
+                </li>
+              ) : null}
+            </ul>
           )}
         </section>
 
@@ -195,16 +235,6 @@ export function BreakdownCard({ view }: Props) {
             ) : null}
           </section>
         ) : null}
-
-        <Button
-          variant="outline"
-          className="w-fit"
-          nativeButton={false}
-          render={<Link href={pageHref()} />}
-        >
-          Ver o mês inteiro
-          {spending.length > TOP_SPENDING ? ` (${spending.length} categorias de gasto)` : ""}
-        </Button>
       </CardContent>
     </Card>
   );

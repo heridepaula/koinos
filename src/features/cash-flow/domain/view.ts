@@ -52,6 +52,7 @@ import {
   type SpendItem,
 } from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
+import { dailySpending, type DailySpending } from "./daily-spending";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
 // A tela do fluxo de caixa montada a partir do que está gravado (spec §8.1): pura, para testar.
@@ -124,6 +125,8 @@ export type ConfiguredCashFlowView = {
   budget: number | null;
   /** Só no mês atual e com entrada no mês. */
   pacing: Pacing | null;
+  /** O consumo de cada dia do mês (o calendário), até hoje no mês aberto. */
+  daily: DailySpending;
   budgetUse: number | null;
   freedom: FreedomSummary;
   /** Só no mês atual, com o mês anterior ainda sem decisão. */
@@ -335,6 +338,14 @@ export function buildCashFlowView(input: {
         count: cashMonth.b3Count,
         day: parseTradeDate(`${month}-01`),
       },
+    }),
+    daily: dailySpending({
+      month,
+      untilDay: isCurrent ? today.getUTCDate() : undefined,
+      entries,
+      card: cardPurchases.items,
+      bank: monthBank,
+      categories,
     }),
     pacing: isCurrent
       ? dailyPacing({

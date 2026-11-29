@@ -6,10 +6,11 @@ import { useAction } from "next-safe-action/hooks";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Disclosure } from "@/shared/components/disclosure";
 import { Sensitive } from "@/shared/components/sensitive";
 import { useTabBarAction } from "@/shared/components/tab-bar-action";
 import { actionErrorMessage } from "@/shared/lib/action-error";
-import { formatBRL, formatMonth, formatTradeDate } from "@/shared/lib/format";
+import { formatBRL, formatTradeDate } from "@/shared/lib/format";
 import { toIsoDate, todayTradeDate } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -129,14 +130,19 @@ export function EntriesCard({
   );
   const showAll = expanded === "todos" || view.entries.length <= SHOWN_ENTRIES;
   const days = byDay(showAll ? view.entries : view.entries.slice(0, SHOWN_ENTRIES));
+  // As linhas automáticas: os proventos da B3, as faturas e as duas da conta corrente.
+  const automatic =
+    1 +
+    view.cards.bills.length +
+    (view.bankIn && view.bankIn.items.length > 0 ? 1 : 0) +
+    (view.bank && view.bank.count > 0 ? 1 : 0);
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Lançamentos de {formatMonth(view.month)}</CardTitle>
+        <CardTitle>Lançamentos</CardTitle>
         <CardDescription>
-          {view.entries.length === 0
-            ? "Os automáticos do mês (proventos, faturas e conta); nada lançado à mão."
-            : `${view.entries.length} ${view.entries.length === 1 ? "lançamento" : "lançamentos"}, fora os proventos da B3.`}
+          {automatic} {automatic === 1 ? "automático" : "automáticos"} ·{" "}
+          {view.entries.length === 0 ? "nada lançado à mão" : `${view.entries.length} à mão`}
         </CardDescription>
         <CardAction className="flex flex-wrap items-center justify-end gap-2">
           {view.isCurrent && view.suggestions.length > 0 ? (
@@ -156,161 +162,167 @@ export function EntriesCard({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="grid gap-4">
-        <Link
-          href={dividendsHref(view.month)}
-          className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60"
-        >
-          <CategoryTile icon={B3_CATEGORY.icon} group={B3_CATEGORY.group} b3 size="md" />
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="text-sm font-medium">Proventos B3</span>
-            <span className="text-footnote text-muted-foreground">
-              {view.b3.count === 0
-                ? "Nada neste mês ainda; chegam com o extrato da B3."
-                : `${view.b3.count} ${view.b3.count === 1 ? "pagamento" : "pagamentos"}`}
-              {view.b3.asOf ? ` · extrato da B3 de ${formatTradeDate(view.b3.asOf)}` : ""}
-            </span>
-          </span>
-          <Amount entry={{ direction: "IN", amount: view.b3.amount }} />
-          <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-        </Link>
-
-        {view.cards.bills.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setBillId(item.id);
-              setBillOpen(true);
-            }}
-            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            <CategoryTile icon="credit-card" group="estilo" size="md" />
-            <span className="grid min-w-0 flex-1 gap-0.5">
-              <span className="truncate text-sm font-medium">Fatura {item.card}</span>
-              <span className="text-footnote text-muted-foreground">{billSubtitle(item)}</span>
-              {/* O adiantado durante o ciclo, como o app do banco mostra: o total a pagar é menor
-                  por ele, mas as compras contam no gasto da fatura. */}
-              {item.paidBefore > 0 ? (
+      <CardContent>
+        {/* Comitê de 2026-11-29: a lista é conferência, não leitura; fica fechada até ser pedida. */}
+        <Disclosure summary="Conferir" summaryClassName="text-muted-foreground">
+          <div className="grid gap-4">
+            <Link
+              href={dividendsHref(view.month)}
+              className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60"
+            >
+              <CategoryTile icon={B3_CATEGORY.icon} group={B3_CATEGORY.group} b3 size="md" />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="text-sm font-medium">Proventos B3</span>
                 <span className="text-footnote text-muted-foreground">
-                  <Sensitive>{formatBRL(item.paidBefore)}</Sensitive> adiantados
-                  {item.passThrough > 0 ? (
-                    <>
-                      {" "}
-                      (<Sensitive>{formatBRL(item.passThrough)}</Sensitive> de repasse)
-                    </>
-                  ) : null}{" "}
-                  · a pagar <Sensitive>{formatBRL(item.totalAmount)}</Sensitive>
+                  {view.b3.count === 0
+                    ? "Nada neste mês ainda; chegam com o extrato da B3."
+                    : `${view.b3.count} ${view.b3.count === 1 ? "pagamento" : "pagamentos"}`}
+                  {view.b3.asOf ? ` · extrato da B3 de ${formatTradeDate(view.b3.asOf)}` : ""}
                 </span>
-              ) : null}
-            </span>
-            <Amount entry={{ direction: "OUT", amount: item.spending }} />
-            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-          </button>
-        ))}
-
-        {/* As entradas da conta (spec cartões §15): o reembolso do plano conta sozinho. */}
-        {view.bankIn && view.bankIn.items.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setBankInOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            <CategoryTile icon="banknote" group="eventual" size="md" />
-            <span className="grid min-w-0 flex-1 gap-0.5">
-              <span className="truncate text-sm font-medium">Entradas da conta</span>
-              <span className="text-footnote text-muted-foreground">
-                {view.bankIn.count === 1 ? "1 contada" : `${view.bankIn.count} contadas`}
-                {view.bankIn.ignored > 0
-                  ? ` · ${view.bankIn.ignored} ${view.bankIn.ignored === 1 ? "ignorada" : "ignoradas"}`
-                  : ""}
               </span>
-            </span>
-            <Amount entry={{ direction: "IN", amount: view.bankIn.amount }} />
-            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-          </button>
-        ) : null}
+              <Amount entry={{ direction: "IN", amount: view.b3.amount }} />
+              <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
 
-        {view.bank && view.bank.count > 0 ? (
-          <button
-            type="button"
-            onClick={() => setBankOpen(true)}
-            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            <CategoryTile icon="banknote" group="essencial" size="md" />
-            <span className="grid min-w-0 flex-1 gap-0.5">
-              <span className="truncate text-sm font-medium">Pix e boletos da conta</span>
-              <span className="text-footnote text-muted-foreground">
-                {view.bank.count === 1 ? "1 saída" : `${view.bank.count} saídas`} da conta corrente
-              </span>
-            </span>
-            <Amount entry={{ direction: "OUT", amount: view.bank.amount }} />
-            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-          </button>
-        ) : null}
+            {view.cards.bills.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setBillId(item.id);
+                  setBillOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <CategoryTile icon="credit-card" group="estilo" size="md" />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate text-sm font-medium">Fatura {item.card}</span>
+                  <span className="text-footnote text-muted-foreground">{billSubtitle(item)}</span>
+                  {/* O adiantado durante o ciclo, como o app do banco mostra: o total a pagar é menor
+                  por ele, mas as compras contam no gasto da fatura. */}
+                  {item.paidBefore > 0 ? (
+                    <span className="text-footnote text-muted-foreground">
+                      <Sensitive>{formatBRL(item.paidBefore)}</Sensitive> adiantados
+                      {item.passThrough > 0 ? (
+                        <>
+                          {" "}
+                          (<Sensitive>{formatBRL(item.passThrough)}</Sensitive> de repasse)
+                        </>
+                      ) : null}{" "}
+                      · a pagar <Sensitive>{formatBRL(item.totalAmount)}</Sensitive>
+                    </span>
+                  ) : null}
+                </span>
+                <Amount entry={{ direction: "OUT", amount: item.spending }} />
+                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              </button>
+            ))}
 
-        {days.map((group) => (
-          <section key={group.day} className="grid gap-1">
-            <h3 className="px-2 text-footnote font-medium text-muted-foreground first-letter:uppercase">
-              {dayLabel.format(group.date)}
-            </h3>
-            <ul className="grid gap-1">
-              {group.items.map((entry) => {
-                const category = categories.get(entry.category);
-                return (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      onClick={() => openEntry(entry)}
-                      className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                      {category ? (
-                        <CategoryTile icon={category.icon} group={category.group} size="md" />
-                      ) : (
-                        <CategoryTile
-                          icon={entry.direction === "IN" ? "coins" : "receipt"}
-                          group={entry.direction === "IN" ? "eventual" : "estilo"}
-                          size="md"
-                        />
-                      )}
-                      <span className="grid min-w-0 flex-1 gap-0.5">
-                        <span className="truncate text-sm font-medium">
-                          {category?.name ?? "Sem categoria"}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-1.5 text-footnote text-muted-foreground">
-                          {entry.description ? (
-                            <span className="truncate">{entry.description}</span>
-                          ) : null}
-                          {entry.recurring ? (
-                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
-                              fixo
+            {/* As entradas da conta (spec cartões §15): o reembolso do plano conta sozinho. */}
+            {view.bankIn && view.bankIn.items.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBankInOpen(true)}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <CategoryTile icon="banknote" group="eventual" size="md" />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate text-sm font-medium">Entradas da conta</span>
+                  <span className="text-footnote text-muted-foreground">
+                    {view.bankIn.count === 1 ? "1 contada" : `${view.bankIn.count} contadas`}
+                    {view.bankIn.ignored > 0
+                      ? ` · ${view.bankIn.ignored} ${view.bankIn.ignored === 1 ? "ignorada" : "ignoradas"}`
+                      : ""}
+                  </span>
+                </span>
+                <Amount entry={{ direction: "IN", amount: view.bankIn.amount }} />
+                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              </button>
+            ) : null}
+
+            {view.bank && view.bank.count > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBankOpen(true)}
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <CategoryTile icon="banknote" group="essencial" size="md" />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate text-sm font-medium">Pix e boletos da conta</span>
+                  <span className="text-footnote text-muted-foreground">
+                    {view.bank.count === 1 ? "1 saída" : `${view.bank.count} saídas`} da conta
+                    corrente
+                  </span>
+                </span>
+                <Amount entry={{ direction: "OUT", amount: view.bank.amount }} />
+                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              </button>
+            ) : null}
+
+            {days.map((group) => (
+              <section key={group.day} className="grid gap-1">
+                <h3 className="px-2 text-footnote font-medium text-muted-foreground first-letter:uppercase">
+                  {dayLabel.format(group.date)}
+                </h3>
+                <ul className="grid gap-1">
+                  {group.items.map((entry) => {
+                    const category = categories.get(entry.category);
+                    return (
+                      <li key={entry.id}>
+                        <button
+                          type="button"
+                          onClick={() => openEntry(entry)}
+                          className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        >
+                          {category ? (
+                            <CategoryTile icon={category.icon} group={category.group} size="md" />
+                          ) : (
+                            <CategoryTile
+                              icon={entry.direction === "IN" ? "coins" : "receipt"}
+                              group={entry.direction === "IN" ? "eventual" : "estilo"}
+                              size="md"
+                            />
+                          )}
+                          <span className="grid min-w-0 flex-1 gap-0.5">
+                            <span className="truncate text-sm font-medium">
+                              {category?.name ?? "Sem categoria"}
                             </span>
-                          ) : null}
-                          {entry.source === "TURNOVER" ? (
-                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
-                              virada
+                            <span className="flex flex-wrap items-center gap-1.5 text-footnote text-muted-foreground">
+                              {entry.description ? (
+                                <span className="truncate">{entry.description}</span>
+                              ) : null}
+                              {entry.recurring ? (
+                                <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
+                                  fixo
+                                </span>
+                              ) : null}
+                              {entry.source === "TURNOVER" ? (
+                                <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption">
+                                  virada
+                                </span>
+                              ) : null}
                             </span>
-                          ) : null}
-                        </span>
-                      </span>
-                      <Amount entry={entry} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+                          </span>
+                          <Amount entry={entry} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
 
-        {view.entries.length > SHOWN_ENTRIES ? (
-          <Button
-            variant="outline"
-            className="w-fit"
-            onClick={() => void setExpanded(expanded === "todos" ? null : "todos")}
-          >
-            {expanded === "todos" ? "Mostrar menos" : `Ver todos (${view.entries.length})`}
-          </Button>
-        ) : null}
+            {view.entries.length > SHOWN_ENTRIES ? (
+              <Button
+                variant="outline"
+                className="w-fit"
+                onClick={() => void setExpanded(expanded === "todos" ? null : "todos")}
+              >
+                {expanded === "todos" ? "Mostrar menos" : `Ver todos (${view.entries.length})`}
+              </Button>
+            ) : null}
+          </div>
+        </Disclosure>
       </CardContent>
       {view.bank ? (
         <BankOutflowsDialog
