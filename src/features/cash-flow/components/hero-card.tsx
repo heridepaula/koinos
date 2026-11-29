@@ -2,7 +2,7 @@
 
 import { ChartNoAxesColumnIcon, UmbrellaIcon, WalletIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StatList, StatRow } from "@/shared/components/metric";
 import { Sensitive } from "@/shared/components/sensitive";
 import { formatBRL, formatMonth, formatPercent } from "@/shared/lib/format";
@@ -19,12 +19,14 @@ import {
 } from "@/shared/ui/responsive-dialog";
 import {
   destinationSplit,
+  incomeSplit,
   monthCapacity,
   monthHealth,
   monthSavingsRate,
   netInflows,
   variability,
 } from "../domain/insights";
+import type { CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { DestinationBar } from "./destination-bar";
 import { reserveMonthsText, yieldPhrase } from "./format";
@@ -50,6 +52,7 @@ type HeroView = Pick<
   | "history"
   | "turnover"
   | "carriedInstallments"
+  | "categories"
 >;
 
 /**
@@ -57,6 +60,10 @@ type HeroView = Pick<
  * dinheiro foi e o saldo acumulado. A reserva e a tendência abrem sob demanda.
  */
 export function HeroCard({ view }: { view: HeroView }) {
+  const categories = useMemo(
+    () => new Map<string, CategoryDef>(view.categories.map((category) => [category.key, category])),
+    [view.categories],
+  );
   const { cashMonth: month, isCurrent } = view;
   const [reserveOpen, setReserveOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -120,7 +127,10 @@ export function HeroCard({ view }: { view: HeroView }) {
         </div>
       </CardHeader>
       <CardContent className="@container grid gap-6">
-        <DestinationBar destination={destinationSplit(month, view.carriedInstallments)} />
+        <DestinationBar
+          destination={destinationSplit(month, view.carriedInstallments)}
+          income={incomeSplit(month, categories)}
+        />
         <div className="grid gap-6 @min-[640px]:grid-cols-[1fr_auto]">
           <StatList>
             <StatRow label="Entradas" value={money(inflows)} />

@@ -24,6 +24,7 @@ import {
   categoryDeltas,
   categorySeries,
   destinationSplit,
+  incomeSplit,
   monthCapacity,
   netInflows,
   topLeak,
@@ -171,7 +172,10 @@ export function BreakdownPage({ view }: { view: PageView }) {
             }
           />
         </dl>
-        <DestinationBar destination={destinationSplit(month, view.carriedInstallments)} />
+        <DestinationBar
+          destination={destinationSplit(month, view.carriedInstallments)}
+          income={incomeSplit(month, categories)}
+        />
       </section>
 
       {SECTIONS.map((section) => {

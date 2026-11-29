@@ -29,6 +29,7 @@ import type { FreedomSummary } from "../domain/ratios";
 import type { CategoryDef } from "../domain/types";
 import type { MerchantGroupsView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
+import { FlowBars } from "./destination-bar";
 import { ratioText } from "./format";
 import { InfoButton } from "./info-button";
 import { MerchantGroupedList } from "./merchant-grouped-list";
@@ -150,17 +151,43 @@ export function ForecastMonth({
     const items = forecast.installments.filter((item) => item.card === card);
     return { card, items, amount: total(items) };
   });
-  const scale = Math.max(forecast.inflows, forecast.committed);
-  const segments = [
-    { key: "parcelas", label: "Parcelas", amount: forecast.installmentsTotal, color: "bg-chart-5" },
+  // As duas linhas na mesma escala, como nos outros meses: o que deve entrar e o que já vai sair.
+  const flows = [
     {
-      key: "fixos",
-      label: "Saídas fixas",
-      amount: forecast.recurringOutTotal,
-      color: "bg-chart-2",
+      label: "Deve entrar",
+      segments: [
+        {
+          key: "proventos",
+          label: "Proventos previstos",
+          amount: forecast.dividends.amount,
+          color: "bg-chart-2",
+        },
+        {
+          key: "fixas-in",
+          label: "Entradas fixas",
+          amount: total(forecast.recurringIn),
+          color: "bg-chart-6",
+        },
+      ],
     },
-    { key: "livre", label: "Livre", amount: Math.max(0, forecast.free), color: "bg-chart-3" },
-  ].filter((segment) => segment.amount > 0);
+    {
+      label: "Já vai sair",
+      segments: [
+        {
+          key: "parcelas",
+          label: "Parcelas",
+          amount: forecast.installmentsTotal,
+          color: "bg-chart-5",
+        },
+        {
+          key: "fixas-out",
+          label: "Saídas fixas",
+          amount: forecast.recurringOutTotal,
+          color: "bg-chart-4",
+        },
+      ],
+    },
+  ];
 
   return (
     <div className="grid gap-6">
@@ -204,34 +231,7 @@ export function ForecastMonth({
           </div>
         </CardHeader>
         <CardContent className="grid gap-6">
-          {segments.length > 0 && scale > 0 ? (
-            <div className="grid gap-3">
-              <div
-                role="img"
-                aria-label={`Previsão: ${segments
-                  .map((segment) => `${segment.label} ${formatPercent(segment.amount / scale, 0)}`)
-                  .join(", ")}`}
-                className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted"
-              >
-                {segments.map((segment) => (
-                  <span
-                    key={segment.key}
-                    className={cn("h-full min-w-1", segment.color)}
-                    style={{ width: `${(segment.amount / scale) * 100}%` }}
-                  />
-                ))}
-              </div>
-              <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-footnote">
-                {segments.map((segment) => (
-                  <li key={segment.key} className="flex items-center gap-1.5">
-                    <span aria-hidden="true" className={cn("size-2 rounded-full", segment.color)} />
-                    <span className="text-muted-foreground">{segment.label}</span>
-                    <span className="font-medium tabular-nums">{money(segment.amount)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <FlowBars rows={flows} />
           {forecast.recurringIn.length === 0 ? (
             <p className="rounded-xl bg-warn/8 px-3 py-2.5 text-footnote dark:bg-warn/10">
               Nenhuma entrada fixa prevista: marque o salário como &quot;repete todo mês&quot; ao

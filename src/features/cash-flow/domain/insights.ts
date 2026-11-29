@@ -81,6 +81,56 @@ export function destinationSplit(month: CashMonth, carried = 0): Destination {
   };
 }
 
+export type IncomeKey = "trabalho" | "passiva" | "reembolso" | "eventual" | "reserva";
+
+export type IncomeSplit = {
+  /** As entradas do mês e o que veio da reserva (o resgate menos o que foi guardado, se positivo). */
+  total: number;
+  segments: { key: IncomeKey; amount: number; share: number }[];
+};
+
+/**
+ * De onde veio o dinheiro do mês (pedido do dono de 2026-11-29): as entradas por grupo (trabalho,
+ * renda passiva com os proventos da B3, reembolsos e eventuais) e o que saiu da reserva para a conta.
+ * O total é a mesma base das saídas de `destinationSplit`: as duas linhas ficam na mesma escala.
+ */
+export function incomeSplit(
+  month: CashMonth,
+  categories: ReadonlyMap<string, CategoryDef>,
+): IncomeSplit {
+  const cents = new Map<IncomeKey, number>();
+  for (const total of month.totals) {
+    const category = total.key === B3_DIVIDENDS ? B3_CATEGORY : categories.get(total.key);
+    if (category?.direction !== "IN" || category.group === "reserva") continue;
+    const key: IncomeKey =
+      category.group === "trabalho" ||
+      category.group === "passiva" ||
+      category.group === "reembolso"
+        ? category.group
+        : "eventual";
+    cents.set(key, (cents.get(key) ?? 0) + toCents(total.amount));
+  }
+  // O que não tem categoria conhecida também é entrada: entra em eventuais, e a soma fecha.
+  const known = [...cents.values()].reduce((sum, value) => sum + value, 0);
+  const missing = netInflowsCents(month) - known;
+  if (missing > 0) cents.set("eventual", (cents.get("eventual") ?? 0) + missing);
+  const fromReserve = toCents(month.reserveIn) - toCents(month.reserveOut);
+  if (fromReserve > 0) cents.set("reserva", fromReserve);
+  const order: IncomeKey[] = ["trabalho", "passiva", "reembolso", "eventual", "reserva"];
+  const parts = order
+    .map((key) => ({ key, cents: cents.get(key) ?? 0 }))
+    .filter((p) => p.cents > 0);
+  const base = parts.reduce((sum, part) => sum + part.cents, 0);
+  return {
+    total: fromCents(base),
+    segments: parts.map((part) => ({
+      key: part.key,
+      amount: fromCents(part.cents),
+      share: part.cents / base,
+    })),
+  };
+}
+
 export type HealthTone = "gain" | "warn" | "loss";
 
 /**

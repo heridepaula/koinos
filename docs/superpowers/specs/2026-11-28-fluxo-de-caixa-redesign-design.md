@@ -39,6 +39,13 @@ consumo)` (`netInflowsCents`, `ratios.ts`). O saldo não muda.
 > compras do cartão das faturas do mês com a parcela 2 em diante, nos grupos de consumo
 > (`carriedInstallments`, `view.carriedInstallments`). "Gastos do mês" fica com o resto. O total dos
 > gastos não muda.
+>
+> E a barra virou duas linhas na mesma escala (pedido do dono, mesmo dia): **Entrou**, por grupo
+> (trabalho, proventos e renda passiva, reembolsos, outras entradas e o que veio da reserva,
+> `incomeSplit`), e **Saiu**, por destino (gastos do mês, parcelas anteriores, investido, reserva).
+> Quando sobra, a linha de baixo fica mais curta e "Ficou na conta" vem escrito embaixo; quando
+> falta, a de cima fica mais curta e o aviso do que o mês usou além do que entrou continua. Os meses
+> de previsão usam as mesmas linhas ("Deve entrar" e "Já vai sair", `FlowBars`).
 
 `destinationSplit`: as entradas líquidas divididas em consumo, investido, reserva (guardado −
 resgatado, se positivo) e o que ficou na conta (o resto, se positivo). As frações são sobre a soma

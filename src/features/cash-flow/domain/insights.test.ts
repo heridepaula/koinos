@@ -6,6 +6,7 @@ import {
   categorySeries,
   CONSUMPTION_GROUPS,
   destinationSplit,
+  incomeSplit,
   monthCapacity,
   monthHealth,
   monthSavingsRate,
@@ -125,6 +126,39 @@ describe("destinationSplit", () => {
 
   it("mês vazio não tem partes", () => {
     expect(destinationSplit(monthOf({})).segments).toEqual([]);
+  });
+});
+
+describe("incomeSplit", () => {
+  it("as entradas por grupo, com os proventos na renda passiva, somando as entradas do mês", () => {
+    const month = monthOf({
+      inflows: 7_899.88,
+      totals: [
+        { key: "proventos-b3", amount: 6_661.64 },
+        { key: "reembolso-convenio", amount: 1_238.24 },
+        { key: "mercado", amount: 900 },
+      ],
+    });
+    const split = incomeSplit(month, categories);
+    expect(split.segments.map((s) => [s.key, s.amount])).toEqual([
+      ["passiva", 6_661.64],
+      ["reembolso", 1_238.24],
+    ]);
+    expect(split.total).toBe(7_899.88);
+  });
+
+  it("o resgate líquido da reserva entra como fonte; a categoria desconhecida, em eventuais", () => {
+    const month = monthOf({
+      inflows: 1_000,
+      reserveIn: 2_000,
+      reserveOut: 500,
+      totals: [{ key: "salario-pj", amount: 800 }],
+    });
+    expect(incomeSplit(month, categories).segments.map((s) => [s.key, s.amount])).toEqual([
+      ["trabalho", 800],
+      ["eventual", 200],
+      ["reserva", 1_500],
+    ]);
   });
 });
 
