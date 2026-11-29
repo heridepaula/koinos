@@ -18,6 +18,7 @@ import {
   todayTradeDate,
 } from "@/shared/lib/time";
 import { bankInflows, INFLOW_IGNORED } from "./bank-inflows";
+import { installmentOutlook, type InstallmentOutlook } from "./installments";
 import { daysInMonth, monthOptions, viewMonth } from "./calendar";
 import type { CardRule } from "./card-categories";
 import {
@@ -138,6 +139,8 @@ export type ConfiguredCashFlowView = {
    * que contam (com categoria); as ignoradas aparecem na lista para o dono escolher.
    */
   bankIn: { amount: number; count: number; ignored: number; items: CardItemView[] } | null;
+  /** Com cartão conectado: as parcelas a vencer das compras já feitas (spec parcelas-a-vencer). */
+  installments: InstallmentOutlook | null;
   cardSetup: { enabled: boolean; connections: CardConnectionView[] };
 };
 
@@ -343,6 +346,16 @@ export function buildCashFlowView(input: {
           count: monthBank.length,
           items: monthBank,
         }
+      : null,
+    installments: connected
+      ? installmentOutlook({
+          today,
+          accounts: cards.connections.flatMap((conn) => conn.accounts),
+          bills: cards.bills,
+          transactions: cards.transactions,
+          rules: cards.rules,
+          categories,
+        })
       : null,
     bankIn: connected
       ? {

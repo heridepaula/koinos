@@ -7,6 +7,7 @@ import {
   CashFlowSummaryCards,
   EntriesCard,
   HeroCard,
+  InstallmentsCard,
   MerchantReview,
   SettingsDialog,
   TurnoverCard,
@@ -75,6 +76,17 @@ async function CashFlowContent({
         }}
       />
       <CashFlowSummaryCards view={view} />
+      {/* As parcelas a vencer olham para a frente: só no mês atual. */}
+      {view.isCurrent ? (
+        <InstallmentsCard
+          view={{
+            installments: view.installments,
+            settings: view.settings,
+            categories: view.categories,
+            merchantGroups: view.merchantGroups,
+          }}
+        />
+      ) : null}
       <BreakdownCard
         view={{
           month: view.month,
