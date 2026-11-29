@@ -38,14 +38,19 @@ export function saoPauloDay(instant: Date): Date {
   return todayTradeDate(instant);
 }
 
+/** Até 3 letras antes dos espaços é prefixo de maquininha (MP, do Mercado Pago), não a loja. */
+const SHORT_PREFIX = 3;
+
 /**
  * O estabelecimento de uma descrição: os bancos completam o nome com espaços e põem a cidade
- * depois, então vale o que vem antes do primeiro bloco de dois espaços, sem número no fim.
+ * depois, então vale o que vem antes do primeiro bloco de dois espaços, sem número no fim. Um
+ * primeiro pedaço curto é o prefixo da maquininha ("MP  LOJA"): aí a loja vem junto.
  */
 export function merchantKey(description: string): string {
-  const [name = ""] = plain(description)
+  const [first = "", second = ""] = plain(description)
     .trim()
     .split(/\s{2,}/);
+  const name = first.length <= SHORT_PREFIX && second !== "" ? `${first} ${second}` : first;
   return name
     .replace(/[\d\s.,;:/\\#*-]+$/, "")
     .replace(/\s+/g, " ")

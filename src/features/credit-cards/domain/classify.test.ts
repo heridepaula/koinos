@@ -74,6 +74,12 @@ describe("merchantKey", () => {
     expect(merchantKey("IFOOD *IFD*")).toBe("IFOOD *IFD");
     expect(merchantKey("  ")).toBe("");
   });
+
+  it("um prefixo curto de maquininha (MP) leva junto o nome da loja", () => {
+    expect(merchantKey("MP  JELIBEAUTYSTU      OSASCO        BRA")).toBe("MP JELIBEAUTYSTU");
+    expect(merchantKey("MP  NIL                OSASCO        BRA")).toBe("MP NIL");
+    expect(merchantKey("MP")).toBe("MP");
+  });
 });
 
 describe("toStoredTransaction", () => {
