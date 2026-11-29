@@ -58,6 +58,9 @@ export type CardBillCharge = { closedOn: Date; lines: readonly CardLine[] };
 /** Uma saída da conta corrente: conta no dia dela, como um lançamento de saída. */
 export type BankOutflow = { date: Date; category: string; amount: number };
 
+/** Uma entrada da conta corrente com categoria (spec cartões §15): conta como lançamento de entrada. */
+export type BankInflow = { date: Date; category: string; amount: number };
+
 export type ReplayInput = {
   startMonth: string;
   untilMonth: string;
@@ -69,6 +72,7 @@ export type ReplayInput = {
   autoCoverDeficit: boolean;
   cardBills?: readonly CardBillCharge[];
   bankOutflows?: readonly BankOutflow[];
+  bankInflows?: readonly BankInflow[];
 };
 
 /** As somas de um mês, em centavos. */
@@ -217,6 +221,25 @@ export function cashFlowMonths(input: ReplayInput): CashMonth[] {
     if (!month) continue;
     addCardLine(month, outflow, input.categories);
     month.bank += toCents(outflow.amount);
+  }
+  for (const inflow of input.bankInflows ?? []) {
+    const month = sums.get(monthKeyOfTradeDate(inflow.date));
+    if (!month) continue;
+    addEntry(
+      month,
+      {
+        id: "",
+        direction: "IN",
+        category: inflow.category,
+        amount: inflow.amount,
+        date: inflow.date,
+        description: null,
+        recurring: false,
+        source: "MANUAL",
+        turnoverOf: null,
+      },
+      input.categories,
+    );
   }
 
   let carry = 0;

@@ -152,3 +152,10 @@ export const merchantGroupInputSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("RENAME"), from: groupLabelSchema, label: groupLabelSchema }),
 ]);
+
+/** A categoria de uma entrada da conta (spec cartões §15), ou "ignorar"; só dela ou do pagador. */
+export const inflowCategoryInputSchema = z.object({
+  id: z.string().regex(OBJECT_ID),
+  category: z.string().min(1).max(CATEGORY_NAME_MAX),
+  scope: z.enum(["TX", "MERCHANT"]),
+});

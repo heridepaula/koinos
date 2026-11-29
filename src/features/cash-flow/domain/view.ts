@@ -17,6 +17,7 @@ import {
   parseTradeDate,
   todayTradeDate,
 } from "@/shared/lib/time";
+import { bankInflows, INFLOW_IGNORED } from "./bank-inflows";
 import { daysInMonth, monthOptions, viewMonth } from "./calendar";
 import type { CardRule } from "./card-categories";
 import {
@@ -130,6 +131,11 @@ export type ConfiguredCashFlowView = {
   cards: { bills: CardBillView[]; purchases: { amount: number; count: number } | null };
   /** Com conta conectada: as saídas da conta corrente no mês (Pix e boletos, spec cartões §12). */
   bank: { amount: number; count: number; items: CardItemView[] } | null;
+  /**
+   * Com conta conectada: as entradas Pix e TED do mês (spec cartões §15). `amount` e `count` são as
+   * que contam (com categoria); as ignoradas aparecem na lista para o dono escolher.
+   */
+  bankIn: { amount: number; count: number; ignored: number; items: CardItemView[] } | null;
   cardSetup: { enabled: boolean; connections: CardConnectionView[] };
 };
 
@@ -160,6 +166,7 @@ export function replayCashFlow(input: {
   months: CashMonth[];
   bills: CardBillView[];
   bank: CardItemView[];
+  bankIn: CardItemView[];
 } {
   const { settings } = input;
   const cards = input.cards ?? NO_CARDS;
@@ -177,6 +184,7 @@ export function replayCashFlow(input: {
     categories,
   });
   const bank = bankOutflows({ transactions: cards.transactions, rules: cards.rules, categories });
+  const bankIn = bankInflows({ transactions: cards.transactions, rules: cards.rules, categories });
   const months = cashFlowMonths({
     startMonth,
     untilMonth: currentMonth,
@@ -192,8 +200,12 @@ export function replayCashFlow(input: {
       category: item.category,
       amount: item.amount,
     })),
+    // As entradas da conta com categoria (o plano de saúde sozinho, o resto pela escolha do dono).
+    bankInflows: bankIn
+      .filter((item) => item.category !== INFLOW_IGNORED)
+      .map((item) => ({ date: item.day, category: item.category, amount: item.amount })),
   });
-  return { currentMonth, startMonth, categories, months, bills, bank };
+  return { currentMonth, startMonth, categories, months, bills, bank, bankIn };
 }
 
 export function buildCashFlowView(input: {
@@ -212,7 +224,8 @@ export function buildCashFlowView(input: {
   const { settings } = input;
   const cards = input.cards ?? NO_CARDS;
   const today = todayTradeDate(input.now);
-  const { currentMonth, startMonth, categories, months, bills, bank } = replayCashFlow(input);
+  const { currentMonth, startMonth, categories, months, bills, bank, bankIn } =
+    replayCashFlow(input);
   const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
   const isCurrent = month === currentMonth;
   const cashMonth = months.find((item) => item.month === month)!;
@@ -227,6 +240,8 @@ export function buildCashFlowView(input: {
     categories,
   });
   const monthBank = bank.filter((item) => monthKeyOfTradeDate(item.day) === month);
+  const monthIn = bankIn.filter((item) => monthKeyOfTradeDate(item.day) === month);
+  const counted = monthIn.filter((item) => item.category !== INFLOW_IGNORED);
   const monthBills = bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month);
   const book = groupBook(cards.merchantRules ?? []);
   const spent = spendingOf({
@@ -316,6 +331,14 @@ export function buildCashFlowView(input: {
           amount: fromCents(monthBank.reduce((sum, item) => sum + toCents(item.amount), 0)),
           count: monthBank.length,
           items: monthBank,
+        }
+      : null,
+    bankIn: connected
+      ? {
+          amount: fromCents(counted.reduce((sum, item) => sum + toCents(item.amount), 0)),
+          count: counted.length,
+          ignored: monthIn.length - counted.length,
+          items: monthIn,
         }
       : null,
     cardSetup: {

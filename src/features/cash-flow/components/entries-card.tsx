@@ -29,6 +29,7 @@ import type { CardBillView } from "../domain/card-month";
 import { groupBook } from "../domain/merchant-groups";
 import type { CashEntry, CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
+import { BankInflowsDialog } from "./bank-inflows-dialog";
 import { BankOutflowsDialog, CardBillDialog } from "./card-bill-dialog";
 import { CategoryTile } from "./category-tile";
 import { EntryDialog } from "./entry-dialog";
@@ -86,6 +87,7 @@ export function EntriesCard({
     | "suggestions"
     | "cards"
     | "bank"
+    | "bankIn"
     | "merchantGroups"
   >;
 }) {
@@ -102,6 +104,7 @@ export function EntriesCard({
   const book = useMemo(() => groupBook(view.merchantGroups.rules), [view.merchantGroups.rules]);
   const [billOpen, setBillOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const [bankInOpen, setBankInOpen] = useState(false);
   const openNew = () => {
     // No evento, nunca no render: hoje em São Paulo, ou o último dia do mês passado que está na tela.
     setNewDate(toIsoDate(newEntryDate(view.month, todayTradeDate(new Date()))));
@@ -206,6 +209,28 @@ export function EntriesCard({
           </button>
         ))}
 
+        {/* As entradas da conta (spec cartões §15): o reembolso do plano conta sozinho. */}
+        {view.bankIn && view.bankIn.items.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setBankInOpen(true)}
+            className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <CategoryTile icon="banknote" group="eventual" size="md" />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate text-sm font-medium">Entradas da conta</span>
+              <span className="text-footnote text-muted-foreground">
+                {view.bankIn.count === 1 ? "1 contada" : `${view.bankIn.count} contadas`}
+                {view.bankIn.ignored > 0
+                  ? ` · ${view.bankIn.ignored} ${view.bankIn.ignored === 1 ? "ignorada" : "ignoradas"}`
+                  : ""}
+              </span>
+            </span>
+            <Amount entry={{ direction: "IN", amount: view.bankIn.amount }} />
+            <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          </button>
+        ) : null}
+
         {view.bank && view.bank.count > 0 ? (
           <button
             type="button"
@@ -300,6 +325,15 @@ export function EntriesCard({
           amount={view.bank.amount}
           open={bankOpen}
           onOpenChange={setBankOpen}
+          categories={categories}
+        />
+      ) : null}
+      {view.bankIn ? (
+        <BankInflowsDialog
+          items={view.bankIn.items}
+          amount={view.bankIn.amount}
+          open={bankInOpen}
+          onOpenChange={setBankInOpen}
           categories={categories}
         />
       ) : null}

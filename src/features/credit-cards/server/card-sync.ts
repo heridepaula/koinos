@@ -2,7 +2,7 @@ import "server-only";
 import { withLock } from "@/shared/db/lock";
 import { toIsoDate } from "@/shared/lib/time";
 import { recordError, withSpan } from "@/shared/lib/tracing";
-import { isBankOutflow, isFutureInstallment, saoPauloDay } from "../domain/classify";
+import { isBankMovement, isFutureInstallment, saoPauloDay } from "../domain/classify";
 import { syncWindowStart } from "../domain/sync-window";
 import type { CardAccount, CardSyncErrorCode } from "../domain/types";
 import {
@@ -56,7 +56,7 @@ export async function syncCardConnection(
           const bills = credit ? await api.bills(account.accountId) : [];
           const transactions = (
             await api.transactions(account.accountId, toIsoDate(window.from))
-          ).filter(credit ? (tx) => !isFutureInstallment(tx) : isBankOutflow);
+          ).filter(credit ? (tx) => !isFutureInstallment(tx) : isBankMovement);
           const written = await replaceAccountData({
             portfolioId,
             itemId,

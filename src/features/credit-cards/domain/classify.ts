@@ -28,6 +28,19 @@ export function isFutureInstallment(
   return tx.status === "PENDING" && (tx.installmentNumber ?? 1) > 1;
 }
 
+/**
+ * Conta corrente: as entradas por Pix e TED (spec §15). O fluxo de caixa decide quais contam: o
+ * plano de saúde entra sozinho, o resto espera a escolha do dono.
+ */
+export function isBankInflow(tx: Pick<PluggyTransaction, "amount" | "operationType">): boolean {
+  return tx.amount > 0 && (tx.operationType === "PIX" || tx.operationType === "TED");
+}
+
+/** O que a leitura guarda da conta corrente: as saídas por Pix e boleto e as entradas. */
+export function isBankMovement(tx: Pick<PluggyTransaction, "amount" | "operationType">): boolean {
+  return isBankOutflow(tx) || isBankInflow(tx);
+}
+
 /** Conta corrente: só as saídas por Pix e boleto entram no fluxo de caixa (spec §12). */
 export function isBankOutflow(tx: Pick<PluggyTransaction, "amount" | "operationType">): boolean {
   return tx.amount < 0 && (tx.operationType === "PIX" || tx.operationType === "BOLETO");

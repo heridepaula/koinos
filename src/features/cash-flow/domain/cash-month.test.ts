@@ -196,7 +196,7 @@ describe("a reserva", () => {
 });
 
 describe("consumo e renda", () => {
-  it("o reembolso abate a saúde no consumo, não no saldo", () => {
+  it("o reembolso do convênio é entrada do mês e não abate a saúde", () => {
     const september = at(
       run({
         entries: [
@@ -210,8 +210,8 @@ describe("consumo e renda", () => {
     expect(september).toMatchObject({
       inflows: 350,
       outflows: 1_500,
-      consumption: 1_150,
-      essentialNet: 1_150,
+      consumption: 1_500,
+      essentialNet: 1_500,
     });
   });
 
@@ -339,7 +339,7 @@ describe("a fatura do cartão", () => {
     expect(at(months, "2026-11")).toMatchObject({ outflows: 40, consumption: 40, bank: 40 });
   });
 
-  it("spendingOf soma lançamentos e linhas, e o reembolso do convênio abate a farmácia", () => {
+  it("spendingOf soma lançamentos e linhas; o reembolso do convênio não entra no consumo", () => {
     expect(
       spendingOf({
         entries: [
@@ -353,7 +353,7 @@ describe("a fatura do cartão", () => {
         ],
         categories: CATS,
       }),
-    ).toEqual({ consumption: 539.9, essentialNet: 419.9, fixed: 99.9 });
+    ).toEqual({ consumption: 619.9, essentialNet: 499.9, fixed: 99.9 });
   });
 });
 

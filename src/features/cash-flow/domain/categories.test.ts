@@ -65,9 +65,9 @@ describe("o catálogo padrão", () => {
     ]);
   });
 
-  it("o reembolso do convênio abate Farmácia e consultas, e só ele abate algo", () => {
+  it("nenhuma categoria padrão abate gasto: o reembolso do convênio é só entrada", () => {
     const offsetting = DEFAULT_CATEGORIES.filter((c) => c.offsets !== null);
-    expect(offsetting.map((c) => [c.key, c.offsets])).toEqual([["reembolso-convenio", "saude"]]);
+    expect(offsetting).toEqual([]);
     const saude = DEFAULT_CATEGORIES.find((c) => c.key === "saude");
     expect(saude).toMatchObject({ direction: "OUT", group: "essencial" });
   });

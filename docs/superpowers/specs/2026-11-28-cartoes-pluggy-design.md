@@ -450,3 +450,37 @@ com 3 "estabelecimentos". Agrupado, 154 → 71 linhas; na média, 149 → 82 por
 - Esta seção muda a regra "nenhum dado de cartão vai ao Gemini": vão os nomes das lojas, por
   decisão do dono.
 
+## 15. Entradas da conta corrente (2026-11-29, pedido do dono)
+
+"Precisamos adicionar os reembolsos recebidos pelo plano de saúde." A análise das entradas na
+Pluggy (12 meses, 732, só leitura) achou 26 TED da Amil ("Transferência recebida - Amil
+Assistencia Medica Intern…"), R$ 9.741,06, e R$ 1.238,24 em 12/11/2026 que o Koinos não via.
+Também: o salário ("Salário recebido - Portabilidade", 27×), Pix de pessoas, a restituição do IR,
+resgates de pontos, e os créditos da B3, resgates de CDB e Pix entre contas do titular.
+
+**Escolhas do dono:**
+
+1. Os reembolsos entram como **entrada do mês**, junto com os proventos e o salário (quando houver),
+   **sem abater categoria nenhuma**. Por isso o "Reembolso do convênio" do catálogo deixou de abater
+   Farmácia e consultas (a decisão de 2026-11-27, §5.1 da spec do fluxo de caixa, mudou): nenhuma
+   categoria padrão abate gasto hoje. O mecanismo `offsets` ficou no código, sem uso.
+2. O salário **não** é importado: continua lançado à mão.
+
+**Regras** (`cash-flow/domain/bank-inflows.ts`):
+
+- A leitura guarda os Pix e TED recebidos da conta (`isBankInflow`, `isBankMovement` no sync).
+- `bankInflows`: as entradas que o fluxo de caixa mostra, fora `selfTransfer` e as categorias da
+  Pluggy `03…` (investimentos) e `04…` (transferência entre contas do titular). Os créditos da B3
+  são `OUTROS` e nunca entram (os proventos já vêm do extrato da B3).
+- `inflowCategoryOf`: a regra da entrada (`TX`), a do pagador (`MERCHANT`, o `bankMerchantKey`),
+  e sem regra o plano de saúde (Amil, SulAmérica, Bradesco Saúde, Unimed…) vira "Reembolso do
+  convênio"; o resto fica ignorado (`INFLOW_IGNORED`, "ignorar"). As regras ficam nas mesmas
+  `cash_flow_card_rules`.
+- No replay, cada entrada com categoria é uma entrada daquele dia (`ReplayInput.bankInflows`).
+- O adiantamento da fatura feito com o reembolso (padrão do dono: no mesmo dia e valor) já é
+  ignorado como pagamento da fatura (§12): nada conta duas vezes.
+
+**Tela:** a linha "Entradas da conta" em Lançamentos (as que contam, com o total, e as ignoradas),
+que abre a folha com as duas listas; tocar numa entrada escolhe a categoria de entrada ou "ignorar",
+só dela ou das próximas do mesmo pagador (`setInflowCategoryAction`).
+

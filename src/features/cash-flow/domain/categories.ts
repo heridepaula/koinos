@@ -71,8 +71,7 @@ export const DEFAULT_CATEGORIES: readonly CategoryDef[] = [
     name: "Reembolso do convênio",
     group: "reembolso",
     icon: "stethoscope",
-    offsets: "saude",
-    help: "Consultas, exames e terapias pagos por fora. Abate o gasto de Farmácia e consultas.",
+    help: "O que o plano de saúde devolveu. Conta como entrada do mês, sem abater gasto nenhum.",
   }),
   income({ key: "restituicao-ir", name: "Restituição do IR", group: "eventual", icon: "landmark" }),
   income({

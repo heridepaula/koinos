@@ -104,6 +104,7 @@ async function CashFlowContent({
           suggestions: view.suggestions,
           cards: view.cards,
           bank: view.bank,
+          bankIn: view.bankIn,
           merchantGroups: view.merchantGroups,
         }}
       />

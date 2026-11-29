@@ -12,6 +12,7 @@ import {
   todayTradeDate,
 } from "@/shared/lib/time";
 import { isCardCategory } from "./domain/card-categories";
+import { INFLOW_IGNORED, isInflowCategory } from "./domain/bank-inflows";
 import { renameName } from "./domain/merchant-groups";
 import { PASS_THROUGH, PASS_THROUGH_PREPAID } from "./domain/pass-through";
 import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
@@ -34,6 +35,7 @@ import {
   launchRecurringSchema,
   settingsInputSchema,
   turnoverInputSchema,
+  inflowCategoryInputSchema,
   merchantGroupInputSchema,
 } from "./schemas";
 import {
@@ -364,6 +366,42 @@ export const decideMerchantGroupAction = authActionClient
         "OWNER",
       );
     }
+    refresh();
+    return { ok: true as const };
+  });
+
+/**
+ * A categoria de uma entrada da conta (spec cartões §15): uma categoria de entrada ou "ignorar",
+ * só desta entrada ou das próximas do mesmo pagador.
+ */
+export const setInflowCategoryAction = authActionClient
+  .metadata({ actionName: "setInflowCategory" })
+  .inputSchema(inflowCategoryInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    const state = await loadCashFlowState(ctx.tenant);
+    if (!state.settings) throw new ActionError(NOT_CONFIGURED);
+    const tx = state.cards.transactions.find(
+      (item) => item.id === parsedInput.id && item.accountType === "BANK" && item.amount > 0,
+    );
+    if (!tx) throw new ActionError("Entrada não encontrada.");
+    const categories = buildCategories(state.customCategories, state.settings.hiddenCategories);
+    if (
+      parsedInput.category !== INFLOW_IGNORED &&
+      !isInflowCategory(categories.get(parsedInput.category))
+    ) {
+      throw new ActionError("Escolha uma categoria de entrada.");
+    }
+    const byPayer = parsedInput.scope === "MERCHANT" && tx.merchantKey !== "";
+    await saveCardRule(
+      portfolioId,
+      {
+        scope: byPayer ? "MERCHANT" : "TX",
+        key: byPayer ? tx.merchantKey : tx.id,
+        category: parsedInput.category,
+      },
+      byPayer ? tx.id : null,
+    );
     refresh();
     return { ok: true as const };
   });
