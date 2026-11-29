@@ -170,7 +170,7 @@ export async function replaceAccountData(input: {
   await connectMongo();
   const owner = toObjectId(input.portfolioId);
   const scope = { portfolioId: owner, accountId: input.accountId };
-  const records = input.transactions.map(toStoredTransaction);
+  const records = input.transactions.map((tx) => toStoredTransaction(tx, input.accountType));
   const session = await mongoose.startSession();
   try {
     let result: { written: number; deleted: number } | null = null;

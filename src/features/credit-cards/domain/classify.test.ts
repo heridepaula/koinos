@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bankMerchantKey,
   cardTxKind,
   isBankOutflow,
   isFutureInstallment,
@@ -118,5 +119,38 @@ describe("isBankOutflow", () => {
     expect(isBankOutflow({ amount: 30, operationType: "PIX" })).toBe(false);
     expect(isBankOutflow({ amount: -900, operationType: "OUTROS" })).toBe(false);
     expect(isBankOutflow({ amount: -10, operationType: null })).toBe(false);
+  });
+});
+
+describe("bankMerchantKey (conta corrente)", () => {
+  it("o recebedor faz parte da chave: cada Pix é de quem recebeu", () => {
+    expect(bankMerchantKey("Pix enviado  - Talita Pereira De Paula")).toBe(
+      "PIX ENVIADO - TALITA PEREIRA DE PAULA",
+    );
+    expect(bankMerchantKey("Pix enviado  - Sabesp")).toBe("PIX ENVIADO - SABESP");
+    expect(bankMerchantKey("Pagamento de Título - Colegio Cristao 3r Ltda")).toBe(
+      "PAGAMENTO DE TITULO - COLEGIO CRISTAO 3R LTDA",
+    );
+  });
+
+  it("toStoredTransaction usa a chave da conta corrente para a conta", () => {
+    const tx = {
+      id: "p1",
+      date: new Date("2026-11-27T15:00:00.000Z"),
+      description: "Pix enviado  - Talita Pereira De Paula",
+      amount: -150,
+      status: "POSTED" as const,
+      operationType: "PIX",
+      categoryId: "05070000",
+      billId: null,
+      installmentNumber: null,
+      totalInstallments: null,
+      purchaseDate: null,
+      selfTransfer: false,
+    };
+    expect(toStoredTransaction(tx, "BANK").merchantKey).toBe(
+      "PIX ENVIADO - TALITA PEREIRA DE PAULA",
+    );
+    expect(toStoredTransaction(tx, "CREDIT").merchantKey).toBe("PIX ENVIADO");
   });
 });

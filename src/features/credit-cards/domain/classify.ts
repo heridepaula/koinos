@@ -52,6 +52,18 @@ export function merchantKey(description: string): string {
     .trim();
 }
 
+/**
+ * O "estabelecimento" de uma saída da conta corrente: a descrição inteira, porque o recebedor vem
+ * depois do tipo ("Pix enviado  - Fulano"). Cortar nos dois espaços, como no cartão, juntaria
+ * todos os Pix numa chave só.
+ */
+export function bankMerchantKey(description: string): string {
+  return plain(description)
+    .replace(/[\d\s.,;:/\\#*-]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** Uma transação como é guardada: o dia de São Paulo, o tipo e o estabelecimento já decididos. */
 export type StoredTransaction = {
   pluggyId: string;
@@ -70,13 +82,17 @@ export type StoredTransaction = {
   selfTransfer: boolean;
 };
 
-export function toStoredTransaction(tx: PluggyTransaction): StoredTransaction {
+export function toStoredTransaction(
+  tx: PluggyTransaction,
+  accountType: "CREDIT" | "BANK" = "CREDIT",
+): StoredTransaction {
   return {
     pluggyId: tx.id,
     date: saoPauloDay(tx.date),
     amount: tx.amount,
     description: tx.description,
-    merchantKey: merchantKey(tx.description),
+    merchantKey:
+      accountType === "BANK" ? bankMerchantKey(tx.description) : merchantKey(tx.description),
     categoryId: tx.categoryId,
     status: tx.status,
     kind: cardTxKind(tx),
