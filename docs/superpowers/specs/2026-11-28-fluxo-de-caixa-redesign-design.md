@@ -1,0 +1,75 @@
+# Fluxo de caixa: redesign da tela
+
+Data: 2026-11-28. Estado: implementada na branch `feat/fluxo-de-caixa-redesign`. Origem: a revisão
+de produto de 2026-11-28 (lentes de simplicidade, capacidade de investir e leitura em 3 segundos),
+que o dono mandou aplicar inteira ("aplique todas as recomendações"). Substitui a §9.2 de
+`2026-11-27-fluxo-de-caixa-design.md`; as regras de §5 continuam as mesmas, salvo a §3.1 abaixo.
+
+## 1. O problema
+
+A tela tinha 4 cards de número com o mesmo peso (20 valores, mais notas), a lista de lançamentos
+sem limite antes da síntese, e as métricas de capacidade de aporte e taxa de poupança escondidas nas
+últimas linhas do card "Liberdade". "Saldo do mês" somava a sobra anterior, então um mês ruim
+aparecia positivo. Não havia semáforo sem teto, nem comparação com o mês anterior, nem tendência,
+embora o replay já calcule todos os meses.
+
+## 2. Decisões (as três que a revisão deixou em aberto)
+
+1. **O número do topo é o que o mês produziu para investir:** entradas − consumo (a capacidade de
+   aporte do mês). Não é o resultado em caixa: aportar uma sobra antiga deixaria o mês vermelho, e
+   investimento não é gasto. O saldo em conta (acumulado) fica numa linha de apoio.
+2. **Semáforo:** com teto no mês atual, manda o ritmo (Estourado → vermelho, Atenção → âmbar). Sem
+   ritmo, manda a capacidade: negativa num mês fechado é vermelho; no mês aberto é âmbar, porque a
+   renda pode ainda não ter caído (o aluguel no dia 1 e o salário no dia 5). Mês fechado acima do
+   teto com capacidade positiva é âmbar.
+3. **A reserva sai dos cards:** vira um botão no topo ("Reserva · 6,2 meses") que abre o detalhe.
+
+## 3. Regras novas (`domain/insights.ts`, puro, `insights.test.ts`)
+
+### 3.1 Reembolso nos índices
+
+O reembolso que abate o consumo (convênio → saúde) já entrava como entrada e descontava do consumo,
+então contava duas vezes na capacidade e na taxa de poupança. Agora os índices usam as entradas
+líquidas: `entradas − reembolsoAplicado`, com `reembolsoAplicado = max(0, saídas − investido −
+consumo)` (`netInflowsCents`, `ratios.ts`). O saldo não muda.
+
+### 3.2 Destino do dinheiro
+
+`destinationSplit`: as entradas líquidas divididas em consumo, investido, reserva (guardado −
+resgatado, se positivo) e o que ficou na conta (o resto, se positivo). As frações são sobre a soma
+das partes. Quando o mês usou mais do que entrou, a diferença aparece à parte (`shortfall`).
+
+### 3.3 Tendência, comparação e ralo
+
+- `cashFlowHistory`: os até 12 meses do controle até o mês visto (`view.history`), com entradas
+  líquidas, consumo, fixas, investido, renda passiva, capacidade, taxa e os totais por categoria.
+- `categoryDeltas`: as categorias de um conjunto de grupos no mês, do maior ao menor, com a variação
+  contra o mês anterior (nula sem mês anterior no controle).
+- `topLeak` (o ralo): a categoria de consumo com a maior alta contra a média dos até 3 meses
+  anteriores, só com alta de pelo menos R$ 100 e 25%.
+- `variability`: a parte fixa do consumo e a média e o desvio-padrão do consumo variável, só nos
+  meses fechados.
+
+## 4. A tela, de cima para baixo
+
+0. Mês e "Configurar" (um botão só, no desktop e no iPhone).
+1. A virada (sem mudança).
+2. **Topo** (`HeroCard`): "Sobrou para investir", o valor em Display, o selo do semáforo e "Você
+   guardou X% do que entrou"; a barra de destino (CSS, sem Recharts, com legenda em reais); as linhas
+   Entradas, Gastos, Sobra anterior e Saldo em conta; os botões Reserva (detalhe da reserva) e
+   "Últimos N meses" (a taxa de poupança mês a mês e a oscilação dos gastos). Com sobra anterior e
+   sem virada pendente, "Aportar a sobra" leva a `/recomendacoes?valor=` com o custo de
+   oportunidade. As explicações ficam no ⓘ.
+3. **Três números de apoio:** Ritmo de gastos (barra do teto com o traço do esperado para hoje),
+   Taxa de poupança (janela de 12 meses, o mês e a tendência numa `Sparkline`) e "Proventos pagam X%
+   dos gastos" (antes "Liberdade"), com o essencial coberto e o mês.
+4. **Para onde foi:** o aviso do ralo, os 5 maiores gastos com barra e a seta contra o mês anterior
+   (subir é vermelho), e Patrimônio (investimento e reserva). Cada linha abre a categoria (o valor,
+   6 meses e os lançamentos à mão do mês; no Reinvestimento, a conferência com a carteira). "Ver o mês
+   inteiro" abre as duas colunas de antes.
+5. **Lançamentos:** os 10 mais recentes e "Ver todos (N)" (`?lancamentos=todos`); "Lançar fixos"
+   é um botão só nas duas telas.
+
+Cores: topo teal, ritmo roxo, poupança índigo, proventos verde; reserva laranja só no detalhe. A
+barra de destino usa `--chart-2` (gastos), `--chart-1` (investido, a cor dos aportes), `--chart-7`
+(reserva) e `--chart-3` (ficou na conta).

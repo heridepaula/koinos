@@ -1,74 +1,79 @@
-import { FlagIcon, GaugeIcon, UmbrellaIcon, WalletIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { FlagIcon, GaugeIcon, PiggyBankIcon } from "lucide-react";
 import { MetricCard, MetricNote, StatList, StatRow } from "@/shared/components/metric";
 import { Sensitive } from "@/shared/components/sensitive";
+import { Sparkline } from "@/shared/components/sparkline";
 import { formatBRL, formatPercent } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
+import { monthSavingsRate, type HealthTone } from "../domain/insights";
 import type { ConfiguredCashFlowView } from "../domain/view";
-import { PACE_LABELS, paceTone, purchasesCount, ratioText, reserveMonthsText } from "./format";
+import { PACE_LABELS, paceTone, purchasesCount, ratioText } from "./format";
+import { TONE_BAR, ToneChip } from "./tone-chip";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
 
-/** Valor de card: vermelho quando negativo. */
-const signed = (value: number) => (
-  <span className={cn(value < 0 && "text-loss")}>{money(value)}</span>
-);
-
-function Chip({ tone, children }: { tone: "gain" | "warn" | "loss"; children: ReactNode }) {
+/**
+ * A barra do teto: o gasto contra o disponível e, no mês aberto, o traço do esperado para hoje (as
+ * contas fixas inteiras e o resto pelo dia). Decorativa: o texto ao lado traz os números.
+ */
+function BudgetBar({
+  used,
+  expected,
+  tone,
+}: {
+  used: number;
+  expected: number | null;
+  tone: HealthTone;
+}) {
   return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-footnote font-semibold",
-        tone === "gain" && "bg-gain/6 text-gain dark:bg-gain/8",
-        tone === "warn" && "bg-warn/8 text-warn dark:bg-warn/10",
-        tone === "loss" && "bg-loss/6 text-loss dark:bg-loss/8",
-      )}
-    >
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-      {children}
-    </span>
+    <div aria-hidden="true" className="relative h-2 rounded-full bg-muted">
+      <div
+        className={cn("h-full rounded-full", TONE_BAR[tone])}
+        style={{ width: `${Math.max(0, Math.min(1, used)) * 100}%` }}
+      />
+      {expected !== null ? (
+        <span
+          className="absolute -top-1 h-4 w-0.5 rounded-full bg-foreground/70"
+          style={{ left: `${Math.max(0, Math.min(1, expected)) * 100}%` }}
+        />
+      ) : null}
+    </div>
   );
 }
 
-/** Os quatro números do mês (spec §9.2, item 3), quatro linhas cada para alinhar de card a card. */
-export function CashFlowSummaryCards({ view }: { view: ConfiguredCashFlowView }) {
-  const { cashMonth: month, pacing, freedom, settings } = view;
-  const reserveNet = month.reserveIn - month.reserveOut + month.covered;
-  // O ritmo é pelas compras: os lançamentos do mês com as compras do mês no cartão (spec cartões
-  // §6.3). A fatura fechada entra no saldo, não aqui.
-  const { spending } = view;
-  const everyday = Math.max(0, spending.consumption - spending.fixed);
+/** Os três números de apoio, abaixo do topo (spec redesign §4.3): ritmo, poupança e proventos. */
+export function CashFlowSummaryCards({
+  view,
+}: {
+  view: Pick<
+    ConfiguredCashFlowView,
+    | "cashMonth"
+    | "pacing"
+    | "budgetUse"
+    | "freedom"
+    | "settings"
+    | "isCurrent"
+    | "spending"
+    | "cards"
+    | "history"
+  >;
+}) {
+  const { cashMonth: month, pacing, freedom, spending } = view;
   const purchases = view.cards.purchases;
-  const freedomLabel = freedom.usesMonth
+  const windowLabel = freedom.usesMonth
     ? "no mês"
     : freedom.windowMonths === 1
       ? "1 mês"
       : `${freedom.windowMonths} meses`;
+  const rates = view.history.flatMap((point) =>
+    point.savingsRate === null ? [] : [point.savingsRate],
+  );
+  const closedUse = !view.isCurrent ? view.budgetUse : null;
   return (
     <div className="@container">
-      <div className="grid gap-4 @min-[640px]:grid-cols-2 @min-[1180px]:grid-cols-4">
-        <MetricCard
-          icon={WalletIcon}
-          tile="[--tile:var(--tile-teal)]"
-          label={view.isCurrent ? "Saldo do mês até agora" : "Saldo do mês"}
-          value={signed(month.carryOut)}
-        >
-          <StatList>
-            <StatRow label="Sobra anterior" value={signed(month.carryIn)} />
-            <StatRow label="Entradas" value={money(month.inflows)} />
-            <StatRow label="Saídas" value={money(month.outflows)} />
-            <StatRow label="Reserva" value={signed(reserveNet)} />
-          </StatList>
-          {view.opportunity !== null && view.opportunity > 0 ? (
-            <MetricNote>
-              A sobra que chegou, aportada, renderia ≈ {money(view.opportunity)} por mês.
-            </MetricNote>
-          ) : null}
-        </MetricCard>
-
+      <div className="grid gap-4 @min-[720px]:grid-cols-3">
         <MetricCard
           icon={GaugeIcon}
-          tile="[--tile:var(--tile-orange)]"
+          tile="[--tile:var(--tile-purple)]"
           label="Ritmo de gastos"
           value={
             pacing ? (
@@ -76,83 +81,94 @@ export function CashFlowSummaryCards({ view }: { view: ConfiguredCashFlowView })
                 {money(pacing.dailyTarget)}
                 <span className="text-subheadline text-muted-foreground"> por dia</span>
               </span>
-            ) : view.budgetUse !== null && !view.isCurrent ? (
-              `${formatPercent(view.budgetUse, 0)} do teto`
+            ) : closedUse !== null ? (
+              `${formatPercent(closedUse, 0)} do teto`
             ) : (
               "Sem teto"
             )
           }
         >
-          <StatList>
+          <div className="grid gap-3 border-t border-border/70 pt-3">
             {pacing ? (
               <>
-                <StatRow label="Teto + sobra" value={signed(pacing.available)} />
-                <StatRow label="Gasto do dia a dia" value={money(everyday)} />
-                <StatRow label="Contas fixas" value={money(spending.fixed)} />
-                <StatRow
-                  label={`Disponível (${pacing.daysLeft} ${pacing.daysLeft === 1 ? "dia" : "dias"})`}
-                  value={signed(pacing.remaining)}
+                <BudgetBar
+                  used={pacing.percentSpent ?? 1}
+                  expected={pacing.expected}
+                  tone={paceTone(pacing.status)}
                 />
+                <p className="text-footnote text-muted-foreground tabular-nums">
+                  {money(pacing.spent)} de {money(pacing.available)} · {pacing.daysLeft}{" "}
+                  {pacing.daysLeft === 1 ? "dia" : "dias"}
+                </p>
+                <ToneChip tone={paceTone(pacing.status)}>{PACE_LABELS[pacing.status]}</ToneChip>
+              </>
+            ) : closedUse !== null ? (
+              <>
+                <BudgetBar
+                  used={closedUse}
+                  expected={null}
+                  tone={closedUse > 1 ? "warn" : "gain"}
+                />
+                <p className="text-footnote text-muted-foreground tabular-nums">
+                  {money(spending.consumption)} de {money(view.settings.monthlyBudget ?? 0)}
+                </p>
               </>
             ) : (
-              <>
-                <StatRow
-                  label="Teto"
-                  value={settings.monthlyBudget === null ? "—" : money(settings.monthlyBudget)}
-                />
-                <StatRow label="Gasto do dia a dia" value={money(everyday)} />
-                <StatRow label="Contas fixas" value={money(spending.fixed)} />
-                <StatRow label="Gasto no mês" value={money(spending.consumption)} />
-              </>
+              <p className="text-footnote text-muted-foreground">
+                {view.isCurrent ? (
+                  "Defina um teto em Configurar para ver quanto dá para gastar por dia."
+                ) : (
+                  <>Gasto no mês: {money(spending.consumption)}</>
+                )}
+              </p>
             )}
+            {purchases && purchases.count > 0 ? (
+              <p className="text-footnote text-muted-foreground">
+                Inclui {money(purchases.amount)} do cartão ({purchasesCount(purchases.count)}).
+              </p>
+            ) : null}
+          </div>
+        </MetricCard>
+
+        <MetricCard
+          icon={PiggyBankIcon}
+          tile="[--tile:var(--tile-indigo)]"
+          label={`Taxa de poupança (${windowLabel})`}
+          value={ratioText(freedom.savingsRate)}
+        >
+          <StatList>
+            {/* Sem mês fechado, o valor principal já é o do mês. */}
+            {freedom.usesMonth ? null : (
+              <StatRow label="No mês" value={ratioText(monthSavingsRate(month))} />
+            )}
+            <StatRow label="Capacidade de aporte no mês" value={money(freedom.monthCapacity)} />
           </StatList>
-          {pacing ? (
-            <div className="pt-3">
-              <Chip tone={paceTone(pacing.status)}>{PACE_LABELS[pacing.status]}</Chip>
+          {rates.length > 1 ? (
+            <div className="flex items-center justify-between gap-3 pt-3 text-muted-foreground">
+              <span className="text-footnote">Tendência</span>
+              <Sparkline values={rates} width={120} height={24} />
             </div>
-          ) : view.isCurrent ? (
-            <MetricNote>
-              Defina um teto em Configurar para ver quanto dá para gastar por dia.
-            </MetricNote>
-          ) : null}
-          {purchases && purchases.count > 0 ? (
-            <MetricNote>
-              Inclui {money(purchases.amount)} de compras no cartão (
-              {purchasesCount(purchases.count)}). A fatura entra no saldo quando fecha.
-            </MetricNote>
           ) : null}
         </MetricCard>
 
         <MetricCard
           icon={FlagIcon}
           tile="[--tile:var(--tile-green)]"
-          label={`Liberdade (${freedomLabel})`}
-          value={ratioText(freedom.freedom)}
+          label={`Proventos pagam (${windowLabel})`}
+          value={
+            <span>
+              {ratioText(freedom.freedom)}
+              <span className="text-subheadline text-muted-foreground"> dos gastos</span>
+            </span>
+          }
         >
           <StatList>
-            <StatRow label="No mês" value={ratioText(freedom.monthFreedom)} />
-            <StatRow label="Essencial coberto" value={ratioText(freedom.essentialCovered)} />
-            <StatRow label="Taxa de poupança" value={ratioText(freedom.savingsRate)} />
-            <StatRow label="Capacidade de aporte" value={signed(freedom.monthCapacity)} />
+            <StatRow label="Do essencial" value={ratioText(freedom.essentialCovered)} />
+            {freedom.usesMonth ? null : (
+              <StatRow label="No mês" value={ratioText(freedom.monthFreedom)} />
+            )}
           </StatList>
-          <MetricNote>Renda passiva (proventos e aluguéis) ÷ gastos, sem os aportes.</MetricNote>
-        </MetricCard>
-
-        <MetricCard
-          icon={UmbrellaIcon}
-          tile="[--tile:var(--tile-orange)]"
-          label="Reserva de emergência"
-          value={signed(month.reserveEnd)}
-        >
-          <StatList>
-            <StatRow label="Cobre" value={reserveMonthsText(freedom.reserveMonths)} />
-            <StatRow label="Guardado no mês" value={money(month.reserveOut)} />
-            <StatRow label="Resgatado no mês" value={money(month.reserveIn)} />
-            <StatRow label="Coberto pela reserva" value={money(month.covered)} />
-          </StatList>
-          {month.reserveEnd < 0 ? (
-            <MetricNote>Reserva negativa: confira o saldo inicial na configuração.</MetricNote>
-          ) : null}
+          <MetricNote>Proventos e aluguéis contra os gastos, sem os aportes.</MetricNote>
         </MetricCard>
       </div>
     </div>

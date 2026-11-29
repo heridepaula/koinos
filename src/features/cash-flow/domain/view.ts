@@ -29,6 +29,7 @@ import {
 } from "./card-month";
 import { cashFlowMonths, spendingOf, type CashMonth } from "./cash-month";
 import { buildCategories } from "./categories";
+import { cashFlowHistory, type HistoryPoint } from "./insights";
 import { fromCents, toCents } from "./money";
 import { budgetUse, dailyPacing, type Pacing } from "./pacing";
 import { freedomSummary, opportunityCost, type FreedomSummary } from "./ratios";
@@ -87,6 +88,8 @@ export type ConfiguredCashFlowView = {
   /** Todas as categorias, com as escondidas e as arquivadas marcadas. */
   categories: CategoryDef[];
   cashMonth: CashMonth;
+  /** Os até 12 meses do controle até o visto, do mais velho ao mais novo (tendência e comparação). */
+  history: HistoryPoint[];
   /** Só no mês atual e com teto. */
   pacing: Pacing | null;
   budgetUse: number | null;
@@ -240,6 +243,7 @@ export function buildCashFlowView(input: {
     settings,
     categories: [...categories.values()],
     cashMonth,
+    history: cashFlowHistory(months, month),
     pacing: isCurrent
       ? dailyPacing({
           budget: settings.monthlyBudget,

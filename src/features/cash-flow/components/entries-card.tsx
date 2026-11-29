@@ -3,6 +3,7 @@
 import { ChevronRightIcon, PlusIcon, RepeatIcon } from "lucide-react";
 import Link from "next/link";
 import { useAction } from "next-safe-action/hooks";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Sensitive } from "@/shared/components/sensitive";
@@ -50,6 +51,9 @@ function byDay(entries: readonly CashEntry[]): { day: string; date: Date; items:
   }
   return [...days.values()];
 }
+
+/** Quantos lançamentos a lista mostra antes do "Ver todos". */
+const SHOWN_ENTRIES = 10;
 
 function Amount({ entry }: { entry: Pick<CashEntry, "direction" | "amount"> }) {
   const income = entry.direction === "IN";
@@ -103,7 +107,13 @@ export function EntriesCard({
     onError: ({ error }) => toast.error(actionErrorMessage(error)),
   });
 
-  const days = byDay(view.entries);
+  // "Ver todos" fica na URL (?lancamentos=todos), como as outras listas, para sobreviver ao recarregar.
+  const [expanded, setExpanded] = useQueryState(
+    "lancamentos",
+    parseAsStringLiteral(["todos"]).withOptions({ history: "replace" }),
+  );
+  const showAll = expanded === "todos" || view.entries.length <= SHOWN_ENTRIES;
+  const days = byDay(showAll ? view.entries : view.entries.slice(0, SHOWN_ENTRIES));
   return (
     <Card>
       <CardHeader>
@@ -113,7 +123,7 @@ export function EntriesCard({
             ? "Nenhum lançamento neste mês."
             : `${view.entries.length} ${view.entries.length === 1 ? "lançamento" : "lançamentos"}, fora os proventos da B3.`}
         </CardDescription>
-        <CardAction className="flex flex-wrap items-center gap-2 max-md:hidden">
+        <CardAction className="flex flex-wrap items-center justify-end gap-2">
           {view.isCurrent && view.suggestions.length > 0 ? (
             <Button
               variant="outline"
@@ -124,25 +134,14 @@ export function EntriesCard({
               Lançar fixos ({view.suggestions.length})
             </Button>
           ) : null}
-          <Button onClick={openNew}>
+          {/* No iPhone, o botão redondo da tab bar é o "Novo lançamento". */}
+          <Button onClick={openNew} className="max-md:hidden">
             <PlusIcon />
             Novo lançamento
           </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {view.isCurrent && view.suggestions.length > 0 ? (
-          <Button
-            variant="outline"
-            className="md:hidden"
-            disabled={launch.isPending}
-            onClick={() => launch.execute({ month: view.month })}
-          >
-            {launch.isPending ? <Spinner /> : <RepeatIcon />}
-            Lançar fixos ({view.suggestions.length})
-          </Button>
-        ) : null}
-
         <Link
           href={dividendsHref(view.month)}
           className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/60"
@@ -251,6 +250,16 @@ export function EntriesCard({
             </ul>
           </section>
         ))}
+
+        {view.entries.length > SHOWN_ENTRIES ? (
+          <Button
+            variant="outline"
+            className="w-fit"
+            onClick={() => void setExpanded(expanded === "todos" ? null : "todos")}
+          >
+            {expanded === "todos" ? "Mostrar menos" : `Ver todos (${view.entries.length})`}
+          </Button>
+        ) : null}
 
         {view.entries.length === 0 ? (
           <Button variant="outline" className="w-fit" onClick={openNew}>

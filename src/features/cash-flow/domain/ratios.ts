@@ -23,6 +23,23 @@ export type FreedomSummary = {
   reserveMonths: number | null;
 };
 
+/**
+ * O reembolso que abateu o consumo, em centavos: o gasto bruto (saídas fora investimento) menos o
+ * consumo líquido. Ele é entrada no saldo, mas já desconta do consumo; nos índices, contá-lo também
+ * como renda faria o mesmo real valer duas vezes.
+ */
+export function refundsAppliedCents(month: CashMonth): number {
+  return Math.max(
+    0,
+    toCents(month.outflows) - toCents(month.invested) - toCents(month.consumption),
+  );
+}
+
+/** As entradas sem o reembolso que já abateu o consumo, em centavos. */
+export function netInflowsCents(month: CashMonth): number {
+  return toCents(month.inflows) - refundsAppliedCents(month);
+}
+
 const ratio = (numerator: number, denominator: number) =>
   denominator > 0 ? numerator / denominator : null;
 
@@ -38,7 +55,7 @@ export function freedomSummary(months: readonly CashMonth[], viewed: CashMonth):
   const passive = sum((month) => month.passive);
   const consumption = sum((month) => month.consumption);
   const essential = sum((month) => month.essentialNet);
-  const inflows = sum((month) => month.inflows);
+  const inflows = window.reduce((total, month) => total + netInflowsCents(month), 0);
   // A cobertura da reserva só usa meses fechados (§5.3): o essencial do mês aberto ainda é parcial.
   const essentialAverage = usesMonth ? 0 : essential / closed.length;
   return {
@@ -48,7 +65,7 @@ export function freedomSummary(months: readonly CashMonth[], viewed: CashMonth):
     essentialCovered: ratio(passive, essential),
     savingsRate: ratio(inflows - consumption, inflows),
     monthFreedom: ratio(toCents(viewed.passive), toCents(viewed.consumption)),
-    monthCapacity: fromCents(toCents(viewed.inflows) - toCents(viewed.consumption)),
+    monthCapacity: fromCents(netInflowsCents(viewed) - toCents(viewed.consumption)),
     reserveMonths:
       essentialAverage > 0 ? Math.max(0, toCents(viewed.reserveEnd)) / essentialAverage : null,
   };

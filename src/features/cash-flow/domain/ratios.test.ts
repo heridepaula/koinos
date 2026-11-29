@@ -75,6 +75,15 @@ describe("freedomSummary", () => {
     });
   });
 
+  it("o reembolso que abateu o consumo não conta de novo como entrada", () => {
+    // Saúde de 1.000 com 300 de reembolso: consumo 700; o salário de 10.000 e o reembolso entram.
+    const month = monthOf({ inflows: 10_300, outflows: 1_000, consumption: 700 });
+    expect(freedomSummary([month], month)).toMatchObject({
+      monthCapacity: 9_300,
+      savingsRate: 0.93,
+    });
+  });
+
   it("meses de reserva pelo essencial médio", () => {
     const month = (reserveEnd: number, essentialNet: number) =>
       monthOf({ reserveEnd, essentialNet, consumption: essentialNet });

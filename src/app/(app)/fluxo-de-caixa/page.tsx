@@ -6,6 +6,7 @@ import {
   CashFlowSetup,
   CashFlowSummaryCards,
   EntriesCard,
+  HeroCard,
   SettingsDialog,
   TurnoverCard,
 } from "@/features/cash-flow/ui";
@@ -38,24 +39,48 @@ async function CashFlowContent({
   const params = await searchParams;
   const view = await getCashFlowView(typeof params.mes === "string" ? params.mes : null);
   if (!view.configured) return <CashFlowSetup currentMonth={view.currentMonth} />;
+  // A ordem (spec redesign §4): a virada, a resposta do mês, os números de apoio, para onde foi e,
+  // por último, os lançamentos.
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthPicker month={view.month} months={view.months} />
-        {/* No iPhone, o Configurar fica no fim da página. */}
         <SettingsDialog
           settings={view.settings}
           categories={view.categories}
           currentMonth={view.currentMonth}
           cardSetup={view.cardSetup}
-          className="max-md:hidden"
         />
       </div>
       {view.turnover ? (
         <TurnoverCard turnover={view.turnover} yieldSource={view.yieldSource} />
       ) : null}
+      {/* Só o que cada card usa vai para o navegador. */}
+      <HeroCard
+        view={{
+          month: view.month,
+          isCurrent: view.isCurrent,
+          cashMonth: view.cashMonth,
+          pacing: view.pacing,
+          budgetUse: view.budgetUse,
+          freedom: view.freedom,
+          opportunity: view.opportunity,
+          yieldSource: view.yieldSource,
+          history: view.history,
+          turnover: view.turnover,
+        }}
+      />
       <CashFlowSummaryCards view={view} />
-      {/* Só o que a lista usa vai para o navegador. */}
+      <BreakdownCard
+        view={{
+          month: view.month,
+          cashMonth: view.cashMonth,
+          categories: view.categories,
+          ledgerCheck: view.ledgerCheck,
+          history: view.history,
+          entries: view.entries,
+        }}
+      />
       <EntriesCard
         view={{
           month: view.month,
@@ -67,14 +92,6 @@ async function CashFlowContent({
           cards: view.cards,
           bank: view.bank,
         }}
-      />
-      <BreakdownCard view={view} />
-      <SettingsDialog
-        settings={view.settings}
-        categories={view.categories}
-        currentMonth={view.currentMonth}
-        cardSetup={view.cardSetup}
-        className="w-full md:hidden"
       />
     </div>
   );

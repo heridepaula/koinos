@@ -363,6 +363,9 @@ configuração.
 
 ### 9.2 Com configuração
 
+> Substituída em 2026-11-28 por `2026-11-28-fluxo-de-caixa-redesign-design.md` (a ordem da tela, o
+> topo, os cards e o "Para onde foi"). O texto abaixo fica como registro da primeira versão.
+
 Cabeçalho: "Fluxo de caixa", "Entradas, saídas e o que sobra para aportar." Ações no desktop:
 "Novo lançamento" e "Configurar"; no iPhone, o botão redondo da tab bar é "Novo lançamento" e o
 "Configurar" vai para o fim da página.
