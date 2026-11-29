@@ -21,6 +21,7 @@ const COLORS: Record<DestinationKey, string> = {
 };
 
 export const INCOME_LABELS: Record<IncomeKey, string> = {
+  saldo: "Saldo do mês anterior",
   trabalho: "Trabalho",
   passiva: "Proventos e renda passiva",
   reembolso: "Reembolsos",
@@ -29,6 +30,7 @@ export const INCOME_LABELS: Record<IncomeKey, string> = {
 };
 
 const INCOME_COLORS: Record<IncomeKey, string> = {
+  saldo: "bg-chart-8",
   trabalho: "bg-chart-6",
   passiva: "bg-chart-2",
   reembolso: "bg-chart-3",

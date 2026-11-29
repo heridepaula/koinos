@@ -29,12 +29,15 @@ import { turnoverMonthName, yieldPhrase } from "./format";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
 
-type Choice = "ACUMULAR" | "NOVO_APORTE" | "ENTENDI";
+type Choice = "ACUMULAR" | "RESERVA" | "NOVO_APORTE" | "ENTENDI";
+/** As escolhas que pedem o valor (no todo ou em parte da sobra). */
+type WithAmount = "RESERVA" | "NOVO_APORTE";
 
 /**
- * A virada do mês anterior (spec §5.4), no topo do mês atual e sem travar a tela. Com sobra:
- * acumular ou usar num novo aporte (abre as Recomendações com o valor). Com déficit: o aviso do que
- * a reserva cobriu e do que passou negativo.
+ * A virada do mês anterior (spec §5.4), no topo do mês atual e sem travar a tela. Com sobra (escolhas
+ * do dono de 2026-11-29): guardar na reserva, manter como saldo (entra nas entradas deste mês) ou
+ * usar num novo aporte (abre as Recomendações com o valor). Com déficit: o aviso do que a reserva
+ * cobriu (sempre, regra fixa) e do que passou negativo.
  */
 export function TurnoverCard({
   turnover,
@@ -49,16 +52,20 @@ export function TurnoverCard({
   const name = turnoverMonthName(turnover.month);
   const label = formatMonth(turnover.month);
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<WithAmount>("NOVO_APORTE");
   const [amount, setAmount] = useState<number | null>(turnover.carryOut);
   const [error, setError] = useState<string>();
   // A escolha em andamento: o indicador de carregando fica só no botão que foi tocado.
   const [choice, setChoice] = useState<Choice | null>(null);
   const { execute, isPending } = useAction(resolveTurnoverAction, {
     onSuccess: ({ data }) => {
-      if (data?.amount) {
+      if (data?.amount && data.choice === "NOVO_APORTE") {
         toast.success("Aporte lançado como Reinvestimento.");
         setOpen(false);
         router.push(`/recomendacoes?valor=${data.amount}`);
+      } else if (data?.amount && data.choice === "RESERVA") {
+        toast.success("Sobra guardada na reserva.");
+        setOpen(false);
       } else {
         toast.success(`${name} fechado.`);
       }
@@ -71,10 +78,17 @@ export function TurnoverCard({
   };
   const pending = (which: Choice) => isPending && choice === which;
 
-  function confirmAporte(event: React.FormEvent) {
+  const ask = (next: WithAmount) => {
+    setMode(next);
+    setAmount(turnover.carryOut);
+    setError(undefined);
+    setOpen(true);
+  };
+
+  function confirmAmount(event: React.FormEvent) {
     event.preventDefault();
     if (!amount || amount <= 0) {
-      setError("Informe o valor do aporte");
+      setError("Informe o valor");
       return;
     }
     if (amount > turnover.carryOut) {
@@ -82,7 +96,7 @@ export function TurnoverCard({
       return;
     }
     setError(undefined);
-    resolve("NOVO_APORTE", amount);
+    resolve(mode, amount);
   }
 
   const surplus = turnover.kind === "SURPLUS";
@@ -103,7 +117,7 @@ export function TurnoverCard({
         </CardTitle>
         <CardDescription>
           {surplus
-            ? "A sobra já passou para este mês. Ela pode ficar acumulada ou virar um novo aporte."
+            ? "A sobra pode ir para a reserva, ficar como saldo nas entradas deste mês ou virar um novo aporte."
             : "O que a reserva não cobriu passou negativo para este mês."}
         </CardDescription>
       </CardHeader>
@@ -132,19 +146,15 @@ export function TurnoverCard({
         <div className="flex flex-wrap gap-2">
           {surplus ? (
             <>
-              <Button
-                disabled={isPending}
-                onClick={() => {
-                  setAmount(turnover.carryOut);
-                  setError(undefined);
-                  setOpen(true);
-                }}
-              >
-                Usar para novo aporte
+              <Button disabled={isPending} onClick={() => ask("RESERVA")}>
+                Guardar na reserva
               </Button>
               <Button variant="outline" disabled={isPending} onClick={() => resolve("ACUMULAR")}>
                 {pending("ACUMULAR") ? <Spinner /> : null}
-                Acumular
+                Manter como saldo
+              </Button>
+              <Button variant="outline" disabled={isPending} onClick={() => ask("NOVO_APORTE")}>
+                Usar para novo aporte
               </Button>
             </>
           ) : (
@@ -159,16 +169,23 @@ export function TurnoverCard({
       <ResponsiveDialog open={open} onOpenChange={setOpen}>
         <ResponsiveDialogContent className="sm:max-w-md">
           <ResponsiveDialogHeader>
-            <ResponsiveDialogTitle>Novo aporte com a sobra de {label}</ResponsiveDialogTitle>
+            <ResponsiveDialogTitle>
+              {mode === "RESERVA"
+                ? `Guardar a sobra de ${label} na reserva`
+                : `Novo aporte com a sobra de ${label}`}
+            </ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
-              O valor vira um lançamento de Reinvestimento hoje, e as Recomendações abrem com ele. O
-              que não for aportado continua acumulado.
+              {mode === "RESERVA"
+                ? "O valor vira um lançamento de Guardar na reserva hoje. O que não for guardado continua como saldo, nas entradas deste mês."
+                : "O valor vira um lançamento de Reinvestimento hoje, e as Recomendações abrem com ele. O que não for aportado continua como saldo, nas entradas deste mês."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           <ResponsiveDialogBody>
-            <form id="turnover-aporte" onSubmit={confirmAporte} className="grid gap-4" noValidate>
+            <form id="turnover-aporte" onSubmit={confirmAmount} className="grid gap-4" noValidate>
               <Field data-invalid={Boolean(error) || undefined}>
-                <FieldLabel htmlFor="turnover-amount">Valor do aporte</FieldLabel>
+                <FieldLabel htmlFor="turnover-amount">
+                  {mode === "RESERVA" ? "Valor para a reserva" : "Valor do aporte"}
+                </FieldLabel>
                 <MoneyInput
                   id="turnover-amount"
                   size="lg"
@@ -182,8 +199,8 @@ export function TurnoverCard({
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter>
             <Button type="submit" form="turnover-aporte" disabled={isPending}>
-              {pending("NOVO_APORTE") ? <Spinner /> : null}
-              Aportar
+              {pending(mode) ? <Spinner /> : null}
+              {mode === "RESERVA" ? "Guardar" : "Aportar"}
             </Button>
           </ResponsiveDialogFooter>
         </ResponsiveDialogContent>

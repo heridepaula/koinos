@@ -147,6 +147,21 @@ describe("incomeSplit", () => {
     expect(split.total).toBe(7_899.88);
   });
 
+  it("a sobra mantida como saldo entra na frente, como Saldo do mês anterior", () => {
+    const month = monthOf({
+      carryIn: 3_450,
+      inflows: 1_000,
+      totals: [{ key: "salario-pj", amount: 1_000 }],
+    });
+    const split = incomeSplit(month, categories);
+    expect(split.segments.map((s) => [s.key, s.amount])).toEqual([
+      ["saldo", 3_450],
+      ["trabalho", 1_000],
+    ]);
+    // Um saldo negativo (o que a reserva não cobriu) não é entrada.
+    expect(incomeSplit(monthOf({ carryIn: -500 }), categories).segments).toEqual([]);
+  });
+
   it("o resgate líquido da reserva entra como fonte; a categoria desconhecida, em eventuais", () => {
     const month = monthOf({
       inflows: 1_000,

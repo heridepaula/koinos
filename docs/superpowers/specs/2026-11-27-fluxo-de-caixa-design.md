@@ -163,6 +163,13 @@ Para cada mês `t` de `startMonth` até o mês pedido, em centavos inteiros:
 
 ### 5.4 A virada
 
+> Mudou em 2026-11-29 (escolhas do dono): o mês fechado no vermelho é **sempre** coberto pela
+> reserva (regra fixa; o interruptor "a reserva cobre" saiu do Configurar). Com sobra, a virada
+> oferece **Guardar na reserva** (um lançamento de Guardar na reserva hoje, no todo ou em parte),
+> **Manter como saldo** (o antigo Acumular: a sobra entra na linha "Entrou" do mês como "Saldo do
+> mês anterior" e soma ao teto) e **Usar para novo aporte** (como antes). O que não for guardado ou
+> aportado continua como saldo.
+
 - **Quando:** no mês atual, se o mês anterior já pertence ao controle (`≥ startMonth`) e ainda não
   foi revisado (`reviewedThrough < mês anterior`, ou vazio). Só o mês anterior pede revisão: um mês
   mais antigo sem revisão já acumulou (o padrão), e a corrente segue certa.

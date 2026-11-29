@@ -65,6 +65,7 @@ export type CashFlowSettings = {
   /** Saldo da reserva de emergência no começo do `startMonth`. */
   reserveStart: number;
   /** A reserva cobre o déficit de um mês fechado. */
+  /** Sem uso desde 2026-11-29: a reserva sempre cobre o mês fechado no vermelho. */
   autoCoverDeficit: boolean;
   /** Chaves das categorias padrão escondidas. */
   hiddenCategories: string[];

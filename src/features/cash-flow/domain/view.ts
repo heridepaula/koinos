@@ -213,7 +213,8 @@ export function replayCashFlow(input: {
     dividends: input.dividends,
     categories,
     reserveStart: settings.reserveStart,
-    autoCoverDeficit: settings.autoCoverDeficit,
+    // Regra fixa desde 2026-11-29 (escolha do dono): o mês fechado no vermelho sai da reserva.
+    autoCoverDeficit: true,
     cardBills: bills.map((bill) => ({ closedOn: bill.closedOn, lines: billLines(bill) })),
     bankOutflows: bank.map((item) => ({
       date: item.day,

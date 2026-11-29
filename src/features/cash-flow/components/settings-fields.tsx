@@ -2,7 +2,6 @@ import { MoneyInput } from "@/shared/components/money-input";
 import { formatMonth } from "@/shared/lib/format";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/shared/ui/field";
 import { NativeSelect } from "@/shared/ui/native-select";
-import { Switch } from "@/shared/ui/switch";
 
 // Só usado dentro de componentes de cliente (o início e o "Configurar"): sem "use client" próprio.
 
@@ -55,16 +54,6 @@ export function SettingsFields({
           onValueChange={(value) => set("reserveStart", value ?? 0)}
         />
         <FieldDescription>O saldo da reserva no começo do mês de início.</FieldDescription>
-      </Field>
-      <Field orientation="horizontal" className="self-center">
-        <Switch
-          id={`${idPrefix}-cover`}
-          checked={draft.autoCoverDeficit}
-          onCheckedChange={(checked) => set("autoCoverDeficit", checked)}
-        />
-        <FieldLabel htmlFor={`${idPrefix}-cover`} className="font-normal">
-          A reserva cobre o mês que fechar no vermelho
-        </FieldLabel>
       </Field>
     </FieldGroup>
   );

@@ -81,7 +81,7 @@ export function destinationSplit(month: CashMonth, carried = 0): Destination {
   };
 }
 
-export type IncomeKey = "trabalho" | "passiva" | "reembolso" | "eventual" | "reserva";
+export type IncomeKey = "saldo" | "trabalho" | "passiva" | "reembolso" | "eventual" | "reserva";
 
 export type IncomeSplit = {
   /** As entradas do mês e o que veio da reserva (o resgate menos o que foi guardado, se positivo). */
@@ -114,9 +114,12 @@ export function incomeSplit(
   const known = [...cents.values()].reduce((sum, value) => sum + value, 0);
   const missing = netInflowsCents(month) - known;
   if (missing > 0) cents.set("eventual", (cents.get("eventual") ?? 0) + missing);
+  // A sobra que veio do mês anterior (o "manter como saldo" da virada) também é dinheiro do mês.
+  const carried = toCents(month.carryIn);
+  if (carried > 0) cents.set("saldo", carried);
   const fromReserve = toCents(month.reserveIn) - toCents(month.reserveOut);
   if (fromReserve > 0) cents.set("reserva", fromReserve);
-  const order: IncomeKey[] = ["trabalho", "passiva", "reembolso", "eventual", "reserva"];
+  const order: IncomeKey[] = ["saldo", "trabalho", "passiva", "reembolso", "eventual", "reserva"];
   const parts = order
     .map((key) => ({ key, cents: cents.get(key) ?? 0 }))
     .filter((p) => p.cents > 0);

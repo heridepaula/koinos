@@ -268,14 +268,16 @@ export const resolveTurnoverAction = authActionClient
     });
     if (!pending || pending.month !== parsedInput.month) throw new ActionError(ALREADY_CLOSED);
 
-    if (parsedInput.choice === "NOVO_APORTE") {
+    // A sobra vai para um novo aporte (Reinvestimento) ou para a reserva (Guardar na reserva), no
+    // todo ou em parte; o que não for usado continua como saldo, nas entradas do mês atual.
+    if (parsedInput.choice === "NOVO_APORTE" || parsedInput.choice === "RESERVA") {
       const amount = parsedInput.amount ?? 0;
       if (pending.kind !== "SURPLUS" || amount > maxTurnoverAporte(pending)) {
         throw new ActionError(`O valor passa da sobra de ${formatMonth(pending.month)}.`);
       }
       const applied = await applyTurnoverAporte(portfolioId, pending.month, {
         direction: "OUT",
-        category: "reinvestimento",
+        category: parsedInput.choice === "RESERVA" ? "guardar-reserva" : "reinvestimento",
         amount,
         date: todayTradeDate(now),
         description: `Sobra de ${formatMonth(pending.month)}`,
@@ -283,14 +285,14 @@ export const resolveTurnoverAction = authActionClient
       });
       if (!applied) throw new ActionError(ALREADY_CLOSED);
       refresh();
-      return { amount };
+      return { amount, choice: parsedInput.choice };
     }
 
     if (!(await markTurnoverReviewed(portfolioId, pending.month))) {
       throw new ActionError(ALREADY_CLOSED);
     }
     refresh();
-    return { amount: null };
+    return { amount: null, choice: parsedInput.choice };
   });
 
 /** A categoria de uma compra do cartão, só dela ou das próximas do mesmo estabelecimento. */

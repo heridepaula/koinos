@@ -96,13 +96,17 @@ export const categoryInputSchema = z
 export const turnoverInputSchema = z
   .object({
     month: monthKeySchema,
-    choice: z.enum(["ACUMULAR", "NOVO_APORTE", "ENTENDI"]),
+    choice: z.enum(["ACUMULAR", "RESERVA", "NOVO_APORTE", "ENTENDI"]),
     amount: amountSchema.optional(),
   })
-  .refine((input) => input.choice !== "NOVO_APORTE" || input.amount !== undefined, {
-    message: "Informe o valor do aporte",
-    path: ["amount"],
-  });
+  .refine(
+    (input) =>
+      (input.choice !== "NOVO_APORTE" && input.choice !== "RESERVA") || input.amount !== undefined,
+    {
+      message: "Informe o valor",
+      path: ["amount"],
+    },
+  );
 
 export const launchRecurringSchema = z.object({ month: monthKeySchema });
 
