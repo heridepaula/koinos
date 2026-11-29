@@ -35,6 +35,11 @@ consumo)` (`netInflowsCents`, `ratios.ts`). O saldo não muda.
 
 ### 3.2 Destino do dinheiro
 
+> Desde 2026-11-29 (pedido do dono), a barra separa dos gastos as **parcelas anteriores**: as
+> compras do cartão das faturas do mês com a parcela 2 em diante, nos grupos de consumo
+> (`carriedInstallments`, `view.carriedInstallments`). "Gastos do mês" fica com o resto. O total dos
+> gastos não muda.
+
 `destinationSplit`: as entradas líquidas divididas em consumo, investido, reserva (guardado −
 resgatado, se positivo) e o que ficou na conta (o resto, se positivo). As frações são sobre a soma
 das partes. Quando o mês usou mais do que entrou, a diferença aparece à parte (`shortfall`).

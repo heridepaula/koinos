@@ -45,7 +45,12 @@ import {
   type MerchantGroupRule,
   type MerchantSuggestion,
 } from "./merchant-groups";
-import { monthIncomeItems, monthSpendItems, type SpendItem } from "./spend-items";
+import {
+  carriedInstallments,
+  monthIncomeItems,
+  monthSpendItems,
+  type SpendItem,
+} from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
@@ -106,6 +111,8 @@ export type ConfiguredCashFlowView = {
   history: HistoryPoint[];
   /** Os gastos do mês um a um, das mesmas fontes dos totais (lista da categoria e vilões). */
   spendItems: SpendItem[];
+  /** Dos gastos do mês, as parcelas de compras de meses anteriores (a barra do topo as separa). */
+  carriedInstallments: number;
   /** As entradas do mês uma a uma (a página Para onde foi). */
   incomeItems: SpendItem[];
   /** O agrupamento das compras do cartão (spec cartões §14). */
@@ -271,6 +278,7 @@ export function buildCashFlowView(input: {
   const counted = monthIn.filter((item) => item.category !== INFLOW_IGNORED);
   const monthBills = bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month);
   const book = groupBook(cards.merchantRules ?? []);
+  const spendItems = monthSpendItems({ entries, bills: monthBills, bank: monthBank, book });
   const spent = spendingOf({
     entries,
     lines: [...cardPurchases.lines, ...monthBank],
@@ -310,7 +318,8 @@ export function buildCashFlowView(input: {
     categories: [...categories.values()],
     cashMonth,
     history: cashFlowHistory(months, month),
-    spendItems: monthSpendItems({ entries, bills: monthBills, bank: monthBank, book }),
+    spendItems,
+    carriedInstallments: carriedInstallments(spendItems, categories),
     merchantGroups: merchantGroupsView(cards, book),
     incomeItems: monthIncomeItems({
       entries,

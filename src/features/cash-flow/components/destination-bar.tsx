@@ -4,7 +4,8 @@ import { cn } from "@/shared/lib/utils";
 import type { Destination, DestinationKey } from "../domain/insights";
 
 export const DESTINATION_LABELS: Record<DestinationKey, string> = {
-  consumo: "Gastos",
+  consumo: "Gastos do mês",
+  parcelas: "Parcelas anteriores",
   investido: "Investido",
   reserva: "Reserva",
   sobra: "Ficou na conta",
@@ -13,6 +14,7 @@ export const DESTINATION_LABELS: Record<DestinationKey, string> = {
 /** Aportes no azul das séries de aporte (`--chart-1`); os gastos no laranja. */
 const COLORS: Record<DestinationKey, string> = {
   consumo: "bg-chart-2",
+  parcelas: "bg-chart-5",
   investido: "bg-chart-1",
   reserva: "bg-chart-7",
   sobra: "bg-chart-3",

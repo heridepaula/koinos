@@ -77,6 +77,7 @@ async function BreakdownContent({
           entries: view.entries,
           cards: view.cards,
           merchantGroups: view.merchantGroups,
+          carriedInstallments: view.carriedInstallments,
         }}
       />
     </div>

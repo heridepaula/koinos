@@ -68,6 +68,7 @@ type PageView = Pick<
   | "entries"
   | "cards"
   | "merchantGroups"
+  | "carriedInstallments"
 >;
 
 /**
@@ -170,7 +171,7 @@ export function BreakdownPage({ view }: { view: PageView }) {
             }
           />
         </dl>
-        <DestinationBar destination={destinationSplit(month)} />
+        <DestinationBar destination={destinationSplit(month, view.carriedInstallments)} />
       </section>
 
       {SECTIONS.map((section) => {

@@ -34,7 +34,7 @@ export function monthSavingsRate(month: CashMonth): number | null {
   return inflows > 0 ? (inflows - toCents(month.consumption)) / inflows : null;
 }
 
-export type DestinationKey = "consumo" | "investido" | "reserva" | "sobra";
+export type DestinationKey = "consumo" | "parcelas" | "investido" | "reserva" | "sobra";
 
 export type Destination = {
   /** As entradas do mês sem o reembolso que abateu o consumo. */
@@ -49,15 +49,21 @@ export type Destination = {
  * Para onde foi o dinheiro que entrou no mês: consumo, investido, guardado na reserva e o que ficou
  * na conta. Um resgate da reserva entra como fonte e aumenta o que ficou. As partes somam as
  * entradas; quando o mês usou mais do que entrou, a diferença fica em `shortfall`.
+ *
+ * `carried` separa dos gastos as parcelas de compras de meses anteriores (pedido do dono de
+ * 2026-11-29): o que o mês gastou de fato fica em "consumo", o que veio assumido fica em "parcelas".
  */
-export function destinationSplit(month: CashMonth): Destination {
+export function destinationSplit(month: CashMonth, carried = 0): Destination {
   const inflows = netInflowsCents(month);
-  const consumption = toCents(month.consumption);
+  const total = toCents(month.consumption);
+  const parcelas = Math.min(Math.max(0, toCents(carried)), total);
+  const consumption = total - parcelas;
   const invested = toCents(month.invested);
   const reserve = toCents(month.reserveOut) - toCents(month.reserveIn);
-  const leftover = inflows - consumption - invested - reserve;
+  const leftover = inflows - total - invested - reserve;
   const parts: { key: DestinationKey; cents: number }[] = [
     { key: "consumo", cents: consumption },
+    { key: "parcelas", cents: parcelas },
     { key: "investido", cents: invested },
     { key: "reserva", cents: Math.max(0, reserve) },
     { key: "sobra", cents: Math.max(0, leftover) },

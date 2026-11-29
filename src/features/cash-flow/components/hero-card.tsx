@@ -49,6 +49,7 @@ type HeroView = Pick<
   | "yieldSource"
   | "history"
   | "turnover"
+  | "carriedInstallments"
 >;
 
 /**
@@ -119,7 +120,7 @@ export function HeroCard({ view }: { view: HeroView }) {
         </div>
       </CardHeader>
       <CardContent className="@container grid gap-6">
-        <DestinationBar destination={destinationSplit(month)} />
+        <DestinationBar destination={destinationSplit(month, view.carriedInstallments)} />
         <div className="grid gap-6 @min-[640px]:grid-cols-[1fr_auto]">
           <StatList>
             <StatRow label="Entradas" value={money(inflows)} />

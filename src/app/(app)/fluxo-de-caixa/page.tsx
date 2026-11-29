@@ -115,6 +115,7 @@ async function CashFlowContent({
           yieldSource: view.yieldSource,
           history: view.history,
           turnover: view.turnover,
+          carriedInstallments: view.carriedInstallments,
         }}
       />
       <CashFlowSummaryCards view={view} />

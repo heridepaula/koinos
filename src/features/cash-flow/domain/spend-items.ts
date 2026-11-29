@@ -216,3 +216,23 @@ export function monthIncomeItems(input: {
   for (const item of input.bankIn) items.push(cardItem(item, "CONTA", "Conta corrente", null));
   return items;
 }
+
+/**
+ * As parcelas de compras de meses anteriores nos gastos do mês: as compras do cartão das faturas
+ * que fecharam no mês com a parcela 2 em diante (a parcela 1 é compra do próprio ciclo), nos grupos
+ * de consumo. É o que o mês "assumiu" de parcelamentos (pedido do dono de 2026-11-29).
+ */
+export function carriedInstallments(
+  items: readonly SpendItem[],
+  categories: ReadonlyMap<string, CategoryDef>,
+): number {
+  const cents = items
+    .filter((item) => item.source === "CARTAO" && item.amount > 0)
+    .filter((item) => Number(item.installment?.split("/")[0] ?? "1") >= 2)
+    .filter((item) => {
+      const category = categories.get(item.category);
+      return CONSUMPTION_GROUPS.includes(category?.direction === "OUT" ? category.group : "estilo");
+    })
+    .reduce((sum, item) => sum + toCents(item.amount), 0);
+  return fromCents(cents);
+}

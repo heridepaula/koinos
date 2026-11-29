@@ -104,6 +104,25 @@ describe("destinationSplit", () => {
     ]);
   });
 
+  it("as parcelas de meses anteriores saem dos gastos do mês, sem mudar o total", () => {
+    const month = monthOf({ inflows: 10_000, outflows: 8_000, consumption: 8_000 });
+    const split = destinationSplit(month, 3_000);
+    expect(split.segments.map((s) => [s.key, s.amount])).toEqual([
+      ["consumo", 5_000],
+      ["parcelas", 3_000],
+      ["sobra", 2_000],
+    ]);
+    // Nunca passa do consumo, nem fica negativo.
+    expect(destinationSplit(month, 9_999).segments[0]).toMatchObject({
+      key: "parcelas",
+      amount: 8_000,
+    });
+    expect(destinationSplit(month, -50).segments[0]).toMatchObject({
+      key: "consumo",
+      amount: 8_000,
+    });
+  });
+
   it("mês vazio não tem partes", () => {
     expect(destinationSplit(monthOf({})).segments).toEqual([]);
   });

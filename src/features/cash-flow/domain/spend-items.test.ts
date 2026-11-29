@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { CardBillView, CardItemView } from "./card-month";
 import { buildCategories } from "./categories";
 import { cashFlowMonths } from "./cash-month";
-import { itemsOfCategory, monthIncomeItems, monthSpendItems, topVillains } from "./spend-items";
+import {
+  carriedInstallments,
+  itemsOfCategory,
+  monthIncomeItems,
+  monthSpendItems,
+  topVillains,
+} from "./spend-items";
 import type { CashEntry } from "./types";
 
 const categories = buildCategories([], []);
@@ -200,5 +206,23 @@ describe("monthIncomeItems", () => {
       b3: { amount: 0, count: 0, day: day(1) },
     });
     expect(items).toEqual([]);
+  });
+});
+
+describe("carriedInstallments", () => {
+  it("só as parcelas 2 em diante do cartão, nos gastos de consumo", () => {
+    const items = monthSpendItems({
+      entries: [entry({ amount: 500 })],
+      bills: [
+        bill([
+          item({ id: "a", amount: 208.05, installment: "2/10", category: "educacao" }),
+          item({ id: "b", amount: 286.5, installment: "1/2" }),
+          item({ id: "c", amount: 99, installment: null }),
+          item({ id: "d", amount: 1_000, installment: "3/4", category: "outros-investimentos" }),
+        ]),
+      ],
+      bank: [],
+    });
+    expect(carriedInstallments(items, categories)).toBe(208.05);
   });
 });
