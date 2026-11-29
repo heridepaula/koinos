@@ -30,11 +30,14 @@ export function MerchantGroupedList<T>({
   categories,
   renderItem,
   itemKey,
+  signed = true,
 }: {
   entries: readonly GroupedEntry<T>[];
   categories: ReadonlyMap<string, CategoryDef>;
   renderItem: (item: T) => ReactNode;
   itemKey: (item: T) => string;
+  /** "−" na frente do gasto, como na fatura; sem ele, o valor puro, como na lista da categoria. */
+  signed?: boolean;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const groups = new Map<string, Group<T>>();
@@ -91,7 +94,7 @@ export function MerchantGroupedList<T>({
               </span>
               <span className="font-medium tabular-nums">
                 <Sensitive>
-                  {group.total < 0 ? "+" : "−"}
+                  {group.total < 0 ? "+" : signed ? "−" : ""}
                   {formatBRL(Math.abs(group.total))}
                 </Sensitive>
               </span>

@@ -165,6 +165,24 @@ describe("categoryDeltas", () => {
     ]);
   });
 
+  it("nas entradas, com os proventos da B3 como categoria", () => {
+    const rows = categoryDeltas({
+      current: [
+        { key: "proventos-b3", amount: 6_661.64 },
+        { key: "reembolso-convenio", amount: 1_238.24 },
+        { key: "mercado", amount: 800 },
+      ],
+      previous: [{ key: "proventos-b3", amount: 6_000 }],
+      categories,
+      groups: ["passiva", "reembolso"],
+      direction: "IN",
+    });
+    expect(rows.map((row) => [row.key, row.delta])).toEqual([
+      ["proventos-b3", 661.64],
+      ["reembolso-convenio", 1_238.24],
+    ]);
+  });
+
   it("sem mês anterior, sem variação", () => {
     const [row] = categoryDeltas({
       current: [{ key: "mercado", amount: 800 }],

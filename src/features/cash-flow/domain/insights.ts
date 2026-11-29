@@ -3,7 +3,8 @@ import { B3_DIVIDENDS } from "./constants";
 import { fromCents, toCents } from "./money";
 import type { Pacing } from "./pacing";
 import { netInflowsCents } from "./ratios";
-import type { CategoryDef, CategoryGroup } from "./types";
+import { B3_CATEGORY } from "./categories";
+import type { CategoryDef, CategoryGroup, Direction } from "./types";
 
 // As leituras rápidas da tela do fluxo de caixa (spec 2026-11-28-fluxo-de-caixa-redesign §3): o que
 // o mês produziu, para onde o dinheiro foi, o semáforo, a tendência e o ralo. Tudo derivado dos
@@ -159,16 +160,17 @@ export function categoryDeltas(input: {
   previous: readonly CategoryTotal[] | null;
   categories: ReadonlyMap<string, CategoryDef>;
   groups: readonly CategoryGroup[];
+  /** As saídas (padrão) ou as entradas; nas entradas, os proventos da B3 entram como categoria. */
+  direction?: Direction;
 }): CategoryDelta[] {
   const { current, previous, categories, groups } = input;
+  const direction = input.direction ?? "OUT";
+  const categoryOf = (key: string) => (key === B3_DIVIDENDS ? B3_CATEGORY : categories.get(key));
   return current
     .filter((total) => {
-      const category = categories.get(total.key);
+      const category = categoryOf(total.key);
       return (
-        total.key !== B3_DIVIDENDS &&
-        category?.direction === "OUT" &&
-        groups.includes(category.group) &&
-        total.amount !== 0
+        category?.direction === direction && groups.includes(category.group) && total.amount !== 0
       );
     })
     .map((total) => {

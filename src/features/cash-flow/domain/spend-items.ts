@@ -2,6 +2,7 @@ import type { CardBillView, CardItemView } from "./card-month";
 import { normalizeName } from "./categories";
 import { CONSUMPTION_GROUPS } from "./insights";
 import { EMPTY_BOOK, merchantGroup, type GroupBook } from "./merchant-groups";
+import { B3_DIVIDENDS } from "./constants";
 import { fromCents, toCents } from "./money";
 import type { CashEntry, CategoryDef, CategoryGroup } from "./types";
 
@@ -10,7 +11,7 @@ import type { CashEntry, CategoryDef, CategoryGroup } from "./types";
 // fontes que somam os totais por categoria do mês, então a lista de uma categoria fecha com o total
 // dela. As compras do cartão ainda em fatura aberta ficam de fora, como no saldo.
 
-export type SpendSource = "LANCAMENTO" | "CARTAO" | "FATURA" | "CONTA";
+export type SpendSource = "LANCAMENTO" | "CARTAO" | "FATURA" | "CONTA" | "B3";
 
 export type SpendItem = {
   id: string;
@@ -169,4 +170,49 @@ export function topVillains(input: {
     .filter((villain) => villain.total > 0)
     .toSorted((a, b) => b.total - a.total || a.label.localeCompare(b.label, "pt-BR"))
     .slice(0, input.limit ?? VILLAINS);
+}
+
+/**
+ * As entradas do mês uma a uma (spec 2026-11-29-para-onde-foi-pagina §4): os lançamentos à mão,
+ * as entradas da conta que contam (com categoria) e uma linha só para os proventos da B3. São as
+ * mesmas fontes que somam as entradas do mês, então a lista de uma categoria fecha com o total dela.
+ */
+export function monthIncomeItems(input: {
+  entries: readonly CashEntry[];
+  /** As entradas da conta do mês que contam (a categoria não é "ignorar"). */
+  bankIn: readonly CardItemView[];
+  b3: { amount: number; count: number; day: Date };
+}): SpendItem[] {
+  const items: SpendItem[] = [];
+  if (input.b3.amount !== 0) {
+    items.push({
+      id: "B3:proventos",
+      source: "B3",
+      day: input.b3.day,
+      description: `${input.b3.count} ${input.b3.count === 1 ? "pagamento" : "pagamentos"} da B3`,
+      origin: "Extrato da B3",
+      category: B3_DIVIDENDS,
+      amount: input.b3.amount,
+      installment: null,
+      merchant: "b3",
+      merchantLabel: "Proventos B3",
+    });
+  }
+  for (const entry of input.entries) {
+    if (entry.direction !== "IN") continue;
+    items.push({
+      id: `LANCAMENTO:${entry.id}`,
+      source: "LANCAMENTO",
+      day: entry.date,
+      description: entry.description,
+      origin: null,
+      category: entry.category,
+      amount: entry.amount,
+      installment: null,
+      merchant: entry.description ? `m:${normalizeName(entry.description)}` : `c:${entry.category}`,
+      merchantLabel: entry.description ?? "",
+    });
+  }
+  for (const item of input.bankIn) items.push(cardItem(item, "CONTA", "Conta corrente", null));
+  return items;
 }

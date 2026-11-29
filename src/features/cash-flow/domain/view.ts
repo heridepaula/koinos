@@ -43,7 +43,7 @@ import {
   type MerchantGroupRule,
   type MerchantSuggestion,
 } from "./merchant-groups";
-import { monthSpendItems, type SpendItem } from "./spend-items";
+import { monthIncomeItems, monthSpendItems, type SpendItem } from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
@@ -104,6 +104,8 @@ export type ConfiguredCashFlowView = {
   history: HistoryPoint[];
   /** Os gastos do mês um a um, das mesmas fontes dos totais (lista da categoria e vilões). */
   spendItems: SpendItem[];
+  /** As entradas do mês uma a uma (a página Para onde foi). */
+  incomeItems: SpendItem[];
   /** O agrupamento das compras do cartão (spec cartões §14). */
   merchantGroups: MerchantGroupsView;
   /** Só no mês atual e com teto. */
@@ -285,6 +287,15 @@ export function buildCashFlowView(input: {
     history: cashFlowHistory(months, month),
     spendItems: monthSpendItems({ entries, bills: monthBills, bank: monthBank, book }),
     merchantGroups: merchantGroupsView(cards, book),
+    incomeItems: monthIncomeItems({
+      entries,
+      bankIn: counted,
+      b3: {
+        amount: cashMonth.b3Dividends,
+        count: cashMonth.b3Count,
+        day: parseTradeDate(`${month}-01`),
+      },
+    }),
     pacing: isCurrent
       ? dailyPacing({
           budget: settings.monthlyBudget,

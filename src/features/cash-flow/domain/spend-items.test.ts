@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CardBillView, CardItemView } from "./card-month";
 import { buildCategories } from "./categories";
-import { itemsOfCategory, monthSpendItems, topVillains } from "./spend-items";
+import { cashFlowMonths } from "./cash-month";
+import { itemsOfCategory, monthIncomeItems, monthSpendItems, topVillains } from "./spend-items";
 import type { CashEntry } from "./types";
 
 const categories = buildCategories([], []);
@@ -147,5 +148,57 @@ describe("topVillains", () => {
     expect(villains).toHaveLength(5);
     expect(villains[0]).toMatchObject({ label: "Loja G", share: null });
     expect(villains.some((v) => v.label === "iFood")).toBe(false);
+  });
+});
+
+describe("monthIncomeItems", () => {
+  it("cada categoria de entrada fecha com o total dela no mês, com os proventos numa linha", () => {
+    const entries = [
+      entry({ id: "s", direction: "IN", category: "salario-pj", amount: 9_000 }),
+      entry({ id: "r", direction: "IN", category: "restituicao-ir", amount: 300 }),
+      entry({ id: "m", category: "mercado", amount: 100 }),
+    ];
+    const amil = item({
+      id: "amil",
+      description: "Transferência recebida - Amil",
+      amount: 1238.24,
+      category: "reembolso-convenio",
+      merchantKey: "AMIL",
+    });
+    const [november] = cashFlowMonths({
+      startMonth: "2026-11",
+      untilMonth: "2026-11",
+      currentMonth: "2026-11",
+      entries,
+      dividends: [{ paidAt: day(14), amount: 6_661.64 }],
+      categories,
+      reserveStart: 0,
+      autoCoverDeficit: true,
+      bankInflows: [{ date: amil.day, category: amil.category, amount: amil.amount }],
+    });
+    const items = monthIncomeItems({
+      entries,
+      bankIn: [amil],
+      b3: { amount: november!.b3Dividends, count: november!.b3Count, day: day(1) },
+    });
+    const sums = new Map<string, number>();
+    for (const row of items) sums.set(row.category, (sums.get(row.category) ?? 0) + row.amount);
+    const inflowTotals = november!.totals.filter((total) => total.key !== "mercado");
+    expect(Object.fromEntries(sums)).toEqual(
+      Object.fromEntries(inflowTotals.map((total) => [total.key, total.amount])),
+    );
+    expect(items.find((row) => row.source === "B3")).toMatchObject({
+      description: "1 pagamento da B3",
+      merchantLabel: "Proventos B3",
+    });
+  });
+
+  it("sem proventos no mês, sem a linha da B3", () => {
+    const items = monthIncomeItems({
+      entries: [],
+      bankIn: [],
+      b3: { amount: 0, count: 0, day: day(1) },
+    });
+    expect(items).toEqual([]);
   });
 });

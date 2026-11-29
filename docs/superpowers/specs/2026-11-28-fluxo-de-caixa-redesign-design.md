@@ -74,6 +74,9 @@ Cores: topo teal, ritmo roxo, poupança índigo, proventos verde; reserva laranj
 barra de destino usa `--chart-2` (gastos), `--chart-1` (investido, a cor dos aportes), `--chart-7`
 (reserva) e `--chart-3` (ficou na conta).
 
+> A §4.4 mudou em 2026-11-29: o detalhe das categorias saiu dos diálogos e foi para a página
+> `/fluxo-de-caixa/para-onde-foi` (spec `2026-11-29-para-onde-foi-pagina-design.md`).
+
 ## 5. Os gastos um a um e os maiores vilões (pedido do dono, 2026-11-28)
 
 "Ao clicar em uma categoria, ele deve retornar os gastos daquela categoria" e "uma sessão de maiores

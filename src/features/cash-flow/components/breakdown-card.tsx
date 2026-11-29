@@ -6,9 +6,10 @@ import {
   ChevronRightIcon,
   TrendingUpIcon,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useMemo } from "react";
 import { Sensitive } from "@/shared/components/sensitive";
-import { formatBRL, formatMonth, formatPercent } from "@/shared/lib/format";
+import { formatBRL, formatMonth } from "@/shared/lib/format";
 import { addMonths } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -20,30 +21,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/shared/ui/card";
-import {
-  ResponsiveDialog,
-  ResponsiveDialogBody,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/shared/ui/responsive-dialog";
-import { breakdownSide, ledgerCheckSpot, type BreakdownSide } from "../domain/breakdown";
-import { B3_DIVIDENDS } from "../domain/constants";
+import { ledgerCheckSpot } from "../domain/breakdown";
 import {
   categoryDeltas,
-  categorySeries,
   CONSUMPTION_GROUPS,
   topLeak,
   WEALTH_GROUPS,
   type CategoryDelta,
 } from "../domain/insights";
-import { itemsOfCategory } from "../domain/spend-items";
-import type { CategoryDef, Direction } from "../domain/types";
+import type { CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
 import { InfoButton } from "./info-button";
-import { SpendItemList } from "./spend-item-list";
 
 type LedgerCheck = ConfiguredCashFlowView["ledgerCheck"];
 
@@ -86,24 +75,22 @@ function SpendDelta({ delta }: { delta: number | null }) {
 type Props = {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "spendItems"
+    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history"
   >;
 };
 
 /**
  * "Para onde foi" (spec redesign §4.4): as 5 categorias de gasto que mais pesaram, com a variação
- * contra o mês anterior e o ralo, e o patrimônio (investimento e reserva) à parte. Cada linha abre o
- * detalhe da categoria; "Ver todas" abre o mês inteiro, entradas e saídas.
+ * contra o mês anterior e o ralo, e o patrimônio (investimento e reserva) à parte. Cada linha leva à
+ * página Para onde foi com a categoria já aberta (spec 2026-11-29-para-onde-foi-pagina §3).
  */
 export function BreakdownCard({ view }: Props) {
   const categories = useMemo(
     () => new Map<string, CategoryDef>(view.categories.map((category) => [category.key, category])),
     [view.categories],
   );
-  const [allOpen, setAllOpen] = useState(false);
-  // A categoria fica guardada ao fechar, para o conteúdo não sumir durante a animação de saída.
-  const [detail, setDetail] = useState<CategoryDelta | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const pageHref = (open?: string) =>
+    `/fluxo-de-caixa/para-onde-foi?mes=${view.month}${open ? `&abrir=${open}` : ""}`;
   const previousPoint = view.history.at(-2);
   const previous =
     previousPoint && previousPoint.month === addMonths(view.month, -1)
@@ -124,12 +111,8 @@ export function BreakdownCard({ view }: Props) {
     if (!category) return null;
     return (
       <li key={item.key}>
-        <button
-          type="button"
-          onClick={() => {
-            setDetail(item);
-            setDetailOpen(true);
-          }}
+        <Link
+          href={pageHref(item.key)}
           className="grid w-full gap-1.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <span className="flex items-center gap-3 text-sm">
@@ -147,7 +130,7 @@ export function BreakdownCard({ view }: Props) {
               />
             </span>
           ) : null}
-        </button>
+        </Link>
       </li>
     );
   };
@@ -213,198 +196,16 @@ export function BreakdownCard({ view }: Props) {
           </section>
         ) : null}
 
-        <Button variant="outline" className="w-fit" onClick={() => setAllOpen(true)}>
+        <Button
+          variant="outline"
+          className="w-fit"
+          nativeButton={false}
+          render={<Link href={pageHref()} />}
+        >
           Ver o mês inteiro
           {spending.length > TOP_SPENDING ? ` (${spending.length} categorias de gasto)` : ""}
         </Button>
       </CardContent>
-
-      <AllDialog view={view} categories={categories} open={allOpen} onOpenChange={setAllOpen} />
-      <CategoryDialog
-        view={view}
-        item={detail}
-        category={detail ? categories.get(detail.key) : undefined}
-        categories={categories}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-      />
     </Card>
-  );
-}
-
-function Side({ title, side, note }: { title: string; side: BreakdownSide; note?: ReactNode }) {
-  return (
-    <section className="grid content-start gap-4">
-      <h3 className="flex items-baseline justify-between gap-4 text-headline">
-        {title}
-        <span className="tabular-nums">{money(side.total)}</span>
-      </h3>
-      {side.groups.length === 0 ? (
-        <p className="text-footnote text-muted-foreground">Nada neste mês.</p>
-      ) : null}
-      {side.groups.map((group) => (
-        <div key={group.group} className="grid gap-1">
-          <div className="flex items-baseline justify-between gap-4 border-b border-border/70 pb-1 text-footnote font-medium text-muted-foreground">
-            <span>
-              {group.label}
-              {group.counted ? null : " · fora do total"}
-            </span>
-            <span className="tabular-nums">{money(group.total)}</span>
-          </div>
-          <ul className="grid">
-            {group.rows.map((item) => (
-              <li key={item.category.key} className="flex items-center gap-3 py-1.5 text-sm">
-                <CategoryTile
-                  icon={item.category.icon}
-                  group={item.category.group}
-                  b3={item.category.key === B3_DIVIDENDS}
-                />
-                <span className="min-w-0 flex-1 truncate">{item.category.name}</span>
-                {item.share === null ? null : (
-                  <span className="text-footnote text-muted-foreground tabular-nums">
-                    {formatPercent(item.share, 0)}
-                  </span>
-                )}
-                <span className="w-28 text-right font-medium tabular-nums">
-                  {money(item.amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {note ? <p className="text-footnote text-muted-foreground">{note}</p> : null}
-    </section>
-  );
-}
-
-/** O mês inteiro por grupo e categoria, as duas colunas de antes, sob demanda. */
-function AllDialog({
-  view,
-  categories,
-  open,
-  onOpenChange,
-}: Props & {
-  categories: ReadonlyMap<string, CategoryDef>;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const side = (direction: Direction) =>
-    breakdownSide(view.cashMonth.totals, categories, direction);
-  return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-3xl">
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>{formatMonth(view.month)} por categoria</ResponsiveDialogTitle>
-          <ResponsiveDialogDescription>
-            A reserva aparece com o subtotal, fora do total: ela só move dinheiro entre a reserva e
-            a conta.
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-        <ResponsiveDialogBody className="@container">
-          <div className="grid gap-8 @min-[640px]:grid-cols-2">
-            <Side title="Entradas" side={side("IN")} />
-            <Side title="Saídas" side={side("OUT")} />
-          </div>
-        </ResponsiveDialogBody>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
-  );
-}
-
-/** Uma categoria em detalhe: o valor, os 6 meses e os lançamentos dela no mês. */
-function CategoryDialog({
-  view,
-  item,
-  category,
-  categories,
-  open,
-  onOpenChange,
-}: Props & {
-  categories: ReadonlyMap<string, CategoryDef>;
-  item: CategoryDelta | null;
-  category: CategoryDef | undefined;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const series = item ? categorySeries(view.history.slice(-6), item.key) : [];
-  const highest = Math.max(0, ...series.map((point) => point.amount));
-  const items = item ? itemsOfCategory(view.spendItems, item.key) : [];
-  return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-lg">
-        {item && category ? (
-          <>
-            <ResponsiveDialogHeader>
-              <ResponsiveDialogTitle>
-                <span className="flex items-center gap-2">
-                  <CategoryTile icon={category.icon} group={category.group} />
-                  {category.name}
-                </span>
-              </ResponsiveDialogTitle>
-              <ResponsiveDialogDescription>{formatMonth(view.month)}</ResponsiveDialogDescription>
-            </ResponsiveDialogHeader>
-            <ResponsiveDialogBody className="grid content-start gap-6">
-              <div className="flex flex-wrap items-baseline gap-3">
-                <span className="text-title-1 tabular-nums">{money(item.amount)}</span>
-                <SpendDelta delta={item.delta} />
-              </div>
-
-              {/* O que foi gasto, um a um: as mesmas fontes que somam o total da categoria. */}
-              <section className="grid gap-1">
-                <h3 className="text-footnote font-medium text-muted-foreground">
-                  {items.length === 1 ? "1 gasto" : `${items.length} gastos`}, do maior para o menor
-                </h3>
-                {items.length === 0 ? (
-                  <p className="text-footnote text-muted-foreground">Nenhum gasto neste mês.</p>
-                ) : (
-                  <SpendItemList items={items} categories={categories} grouped />
-                )}
-              </section>
-
-              {series.length > 1 ? (
-                <section className="grid gap-2">
-                  <h3 className="text-footnote font-medium text-muted-foreground">
-                    Últimos {series.length} meses
-                  </h3>
-                  <ul className="grid gap-1.5">
-                    {series.toReversed().map((point) => (
-                      <li
-                        key={point.month}
-                        className="grid grid-cols-[5.5rem_1fr_7rem] items-center gap-3 text-footnote"
-                      >
-                        <span className="text-muted-foreground first-letter:uppercase">
-                          {formatMonth(point.month)}
-                        </span>
-                        <span aria-hidden="true" className="h-1.5 rounded-full bg-muted">
-                          <span
-                            className={cn(
-                              "block h-full rounded-full",
-                              point.month === view.month ? "bg-chart-2" : "bg-chart-2/50",
-                            )}
-                            style={{
-                              width: `${highest > 0 ? Math.max(0, point.amount / highest) * 100 : 0}%`,
-                            }}
-                          />
-                        </span>
-                        <span className="text-right font-medium tabular-nums">
-                          {money(point.amount)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-
-              {item.key === "reinvestimento" ? (
-                <p className="text-footnote text-muted-foreground">
-                  {ledgerText(view.ledgerCheck)}.
-                </p>
-              ) : null}
-            </ResponsiveDialogBody>
-          </>
-        ) : null}
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
   );
 }

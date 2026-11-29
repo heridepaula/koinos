@@ -5,6 +5,7 @@ export { HeroCard } from "./components/hero-card";
 export { MerchantReview } from "./components/merchant-review";
 export { EntriesCard } from "./components/entries-card";
 export { BreakdownCard } from "./components/breakdown-card";
+export { BreakdownPage } from "./components/breakdown-page";
 export { TurnoverCard } from "./components/turnover-card";
 export { VillainsCard } from "./components/villains-card";
 export { SettingsDialog } from "./components/settings-dialog";
