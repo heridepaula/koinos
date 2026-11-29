@@ -18,6 +18,7 @@ import {
   todayTradeDate,
 } from "@/shared/lib/time";
 import { bankInflows, INFLOW_IGNORED } from "./bank-inflows";
+import { buildForecastMonth, forecastMonths, type ForecastMonthView } from "./forecast";
 import { installmentOutlook, type InstallmentOutlook } from "./installments";
 import { daysInMonth, monthOptions, viewMonth } from "./calendar";
 import type { CardRule } from "./card-categories";
@@ -146,6 +147,8 @@ export type ConfiguredCashFlowView = {
   bankIn: { amount: number; count: number; ignored: number; items: CardItemView[] } | null;
   /** Com cartão conectado: as parcelas a vencer das compras já feitas (spec parcelas-a-vencer). */
   installments: InstallmentOutlook | null;
+  /** Os meses de previsão, do seguinte ao da última parcela (spec parcelas-a-vencer §3.1). */
+  forecasts: ForecastMonthView[];
   cardSetup: { enabled: boolean; connections: CardConnectionView[] };
 };
 
@@ -230,6 +233,8 @@ export function buildCashFlowView(input: {
   /** O rendimento mensal da carteira (o DY ÷ 12, ou a referência sem DY); nulo enquanto não foi buscado. */
   monthlyYield: { rate: number; source: YieldSource } | null;
   cards?: CardFlowInput;
+  /** O "a receber" da B3 (valor e data prevista): os proventos anunciados dos meses de previsão. */
+  announced?: readonly { payDate: Date | null; amount: number }[];
 }): ConfiguredCashFlowView {
   const { settings } = input;
   const cards = input.cards ?? NO_CARDS;
@@ -241,6 +246,16 @@ export function buildCashFlowView(input: {
   const cashMonth = months.find((item) => item.month === month)!;
   // O teto: as entradas do mês (o salário, os proventos, os reembolsos…), nunca a configuração.
   const budget = cashMonth.inflows > 0 ? cashMonth.inflows : null;
+  const installments = connectedCards(cards)
+    ? installmentOutlook({
+        today,
+        accounts: cards.connections.flatMap((conn) => conn.accounts),
+        bills: cards.bills,
+        transactions: cards.transactions,
+        rules: cards.rules,
+        categories,
+      })
+    : null;
   const ofMonth = (key: string) =>
     input.entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
   const entries = ofMonth(month);
@@ -355,16 +370,18 @@ export function buildCashFlowView(input: {
           items: monthBank,
         }
       : null,
-    installments: connected
-      ? installmentOutlook({
-          today,
-          accounts: cards.connections.flatMap((conn) => conn.accounts),
-          bills: cards.bills,
-          transactions: cards.transactions,
-          rules: cards.rules,
-          categories,
-        })
-      : null,
+    installments,
+    forecasts: forecastMonths(currentMonth, installments).map((future) =>
+      buildForecastMonth({
+        month: future,
+        currentMonth,
+        outlook: installments,
+        entries: input.entries,
+        dividends: input.dividends,
+        announced: input.announced ?? [],
+        categories,
+      }),
+    ),
     bankIn: connected
       ? {
           amount: fromCents(counted.reduce((sum, item) => sum + toCents(item.amount), 0)),
@@ -415,3 +432,5 @@ function merchantGroupsView(
       .map((rule) => ({ name: rule.name, label: rule.label, reason: rule.reason ?? "" })),
   };
 }
+
+const connectedCards = (cards: CardFlowInput) => cards.connections.length > 0;

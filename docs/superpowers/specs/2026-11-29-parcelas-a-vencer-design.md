@@ -40,16 +40,38 @@ A primeira versão era um card na página do mês atual. O dono preferiu as parc
 formato do mês corrente": os meses futuros entram no mesmo seletor de mês, depois do atual, com o
 rótulo "(previsão)" (`MonthPicker` ganhou `labels`), enquanto houver parcela a vencer. O card saiu.
 
-O mês futuro (`?mes=2026-12`, `ForecastMonth`) mostra **só as parcelas** (escolha do dono; sem
-entradas, ritmo, virada ou lançamentos):
+### 3.1 O mês de previsão completo (escolhas do dono de 2026-11-29)
 
-- a frase "Previsão de dez/26: só as parcelas das compras já feitas. Compras novas entram quando
-  acontecerem.";
-- Já comprometido, a parte do teto e o livre no teto, com a barra do teto;
-- **Para onde vai:** as categorias do maior para o menor, com a quantidade de parcelas e a parte;
-  cada uma abre as parcelas por loja (os grupos da §14 da spec dos cartões), com o cartão,
-  "parcela n de N" e "termina em";
-- **Faturas previstas:** o total de cada cartão, que abre do mesmo jeito.
+O dono pediu que cada mês futuro tenha o mesmo formato dos outros (o topo e os demais cards), e
+aprovou como prever o que falta (`domain/forecast.ts`, `buildForecastMonth`):
+
+1. **Proventos previstos:** a média mensal dos 12 últimos meses fechados de proventos da B3
+   (`averageMonthlyDividends`) ou o que a B3 já anunciou para pagar no mês (o "a receber" do
+   extrato), **o que for maior**. Somar os dois contaria o mesmo pagamento duas vezes.
+2. **Fixos:** os lançamentos marcados "repete todo mês" no mês atual ou no anterior
+   (`recurringSeries`, uma vez por série, com o valor e o dia do mais recente), nas entradas e nas
+   saídas (fora a reserva).
+3. **Sem entrada fixa prevista** (o salário sem a marca): o topo mostra só os proventos, com o aviso
+   "marque o salário como repete todo mês para ele entrar na previsão".
+
+Os meses de previsão vão do seguinte ao atual até o da última parcela (`forecastMonths`, pelo menos
+o seguinte). A tela (`ForecastMonth`):
+
+- **Topo:** "Deve sobrar para investir em <mês>" com o selo "Previsão": entradas previstas −
+  comprometido (parcelas + saídas fixas), o semáforo (vermelho quando o comprometido passa das
+  entradas, âmbar acima de 80%, verde no resto), "Já comprometido: X% das entradas previstas", a
+  barra Parcelas / Saídas fixas / Livre e as linhas (proventos previstos, a média e os anunciados,
+  entradas fixas, parcelas, saídas fixas).
+- **Três cards:** Ritmo previsto (o livre ÷ os dias do mês), Taxa de poupança prevista (com a da
+  janela atual ao lado) e Proventos pagam (a mesma de hoje).
+- **Para onde vai:** as parcelas e as saídas fixas por categoria, cada uma abrindo os fixos e as
+  parcelas por loja.
+- **Lançamentos previstos:** os fixos pelo dia e a fatura prevista de cada cartão, que abre as
+  parcelas.
+- Ficam de fora a virada, a reserva e os vilões; não se lança nada num mês futuro.
+
+**Voltar ao mês atual:** num mês passado ou de previsão, um botão "Mês atual (<mês>)" ao lado do
+seletor volta ao mês corrente (também na página Para onde foi).
 
 `installmentRelief` ficou no domínio, sem uso na tela por enquanto.
 

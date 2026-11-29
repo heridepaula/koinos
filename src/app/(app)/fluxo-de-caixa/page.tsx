@@ -1,4 +1,6 @@
+import { CalendarCheckIcon } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { getCashFlowView } from "@/features/cash-flow/server";
 import {
@@ -17,6 +19,7 @@ import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatMonth } from "@/shared/lib/format";
 import { CardSkeleton } from "@/shared/components/skeletons";
+import { Button } from "@/shared/ui/button";
 
 export const metadata: Metadata = { title: "Fluxo de caixa" };
 
@@ -46,19 +49,28 @@ async function CashFlowContent({
   if (!view.configured) return <CashFlowSetup currentMonth={view.currentMonth} />;
   // Os meses futuros com parcelas a vencer entram no mesmo seletor, como previsão (spec
   // parcelas-a-vencer §3): o mais novo primeiro, como os outros.
-  const forecast = (view.installments?.months ?? [])
-    .filter((item) => item.month > view.currentMonth)
-    .toReversed();
+  // Os meses de previsão (spec parcelas-a-vencer §3.1) entram no mesmo seletor, o mais novo
+  // primeiro, como os outros.
+  const forecast = view.forecasts.toReversed();
   const forecastMonth = forecast.find((item) => item.month === requested) ?? null;
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <MonthPicker
-        month={forecastMonth?.month ?? view.month}
-        months={[...forecast.map((item) => item.month), ...view.months]}
-        labels={Object.fromEntries(
-          forecast.map((item) => [item.month, `${formatMonth(item.month)} (previsão)`]),
-        )}
-      />
+      <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+        <MonthPicker
+          month={forecastMonth?.month ?? view.month}
+          months={[...forecast.map((item) => item.month), ...view.months]}
+          labels={Object.fromEntries(
+            forecast.map((item) => [item.month, `${formatMonth(item.month)} (previsão)`]),
+          )}
+        />
+        {/* Num mês passado ou de previsão, um toque volta ao mês corrente. */}
+        {forecastMonth || !view.isCurrent ? (
+          <Button variant="outline" nativeButton={false} render={<Link href="/fluxo-de-caixa" />}>
+            <CalendarCheckIcon />
+            Mês atual ({formatMonth(view.currentMonth)})
+          </Button>
+        ) : null}
+      </div>
       <SettingsDialog
         settings={view.settings}
         categories={view.categories}
@@ -72,10 +84,8 @@ async function CashFlowContent({
       <div className="grid gap-6">
         {header}
         <ForecastMonth
-          month={forecastMonth.month}
-          items={forecastMonth.items}
-          budget={view.budget}
-          budgetMonth={view.month}
+          forecast={forecastMonth}
+          freedom={view.freedom}
           categories={view.categories}
           merchantGroups={view.merchantGroups}
         />

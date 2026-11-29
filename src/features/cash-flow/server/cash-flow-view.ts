@@ -34,6 +34,7 @@ export const getCashFlowView = cache(
         cards: state.cards,
         ledger: state.ledger,
         forecastAsOf: forecast?.asOf ?? null,
+        announced: forecast?.items ?? [],
         monthlyYield: null,
       };
       const view = buildCashFlowView(input);
