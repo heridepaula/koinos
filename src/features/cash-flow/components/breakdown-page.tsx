@@ -26,7 +26,6 @@ import {
   destinationSplit,
   incomeSplit,
   monthCapacity,
-  netInflows,
   topLeak,
   type CategoryDelta,
 } from "../domain/insights";
@@ -159,10 +158,21 @@ export function BreakdownPage({ view }: { view: PageView }) {
   return (
     <div className="grid gap-8">
       <section className="grid gap-4" aria-label="Resumo do mês">
-        <dl className="@container grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Stat label="Entradas" value={money(netInflows(month))} />
-          <Stat label="Gastos" value={money(month.consumption)} />
-          <Stat label="Patrimônio" value={money(wealth)} />
+        <dl className="grid grid-cols-2 gap-4">
+          <Stat
+            label="Patrimônio"
+            value={
+              <span className="grid">
+                {money(wealth)}
+                {wealth === 0 && view.ledgerCheck.purchases > 0 ? (
+                  <span className="text-footnote font-normal text-muted-foreground">
+                    A carteira comprou {money(view.ledgerCheck.purchases)} no mês, sem
+                    Reinvestimento lançado.
+                  </span>
+                ) : null}
+              </span>
+            }
+          />
           <Stat
             label="Sobrou para investir"
             value={
@@ -385,7 +395,7 @@ function CategoryRow({
             <span
               className={cn(
                 "block h-full rounded-full",
-                direction === "IN" ? "bg-chart-3" : "bg-chart-2",
+                direction === "IN" ? "bg-chart-3" : "bg-chart-4",
               )}
               style={{ width: `${Math.max(0, row.amount / widest) * 100}%` }}
             />
@@ -451,7 +461,7 @@ function CategoryPanel({
                   <span
                     className={cn(
                       "block h-full rounded-full",
-                      direction === "IN" ? "bg-chart-3" : "bg-chart-2",
+                      direction === "IN" ? "bg-chart-3" : "bg-chart-4",
                       point.month !== view.month && "opacity-50",
                     )}
                     style={{

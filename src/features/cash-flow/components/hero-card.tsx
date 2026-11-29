@@ -23,7 +23,6 @@ import {
   monthCapacity,
   monthHealth,
   monthSavingsRate,
-  netInflows,
   variability,
 } from "../domain/insights";
 import type { CategoryDef } from "../domain/types";
@@ -75,7 +74,6 @@ export function HeroCard({ view }: { view: HeroView }) {
     pacing: view.pacing,
     budgetUse: view.budgetUse,
   });
-  const inflows = netInflows(month);
   const phrase =
     capacity < 0 ? (
       <>
@@ -132,15 +130,19 @@ export function HeroCard({ view }: { view: HeroView }) {
           income={incomeSplit(month, categories)}
         />
         <div className="grid gap-6 @min-[640px]:grid-cols-[1fr_auto]">
-          <StatList>
-            <StatRow label="Entradas" value={money(inflows)} />
-            <StatRow label="Gastos" value={money(month.consumption)} />
-            <StatRow label="Sobra anterior" value={signed(month.carryIn)} />
-            <StatRow
-              label={isCurrent ? "Saldo em conta até agora" : "Saldo em conta"}
-              value={signed(month.carryOut)}
-            />
-          </StatList>
+          {/* Entradas e gastos já estão na barra; o saldo só difere do número do topo quando
+              há sobra (ou falta) do mês anterior. */}
+          {month.carryIn !== 0 ? (
+            <StatList>
+              <StatRow label="Sobra anterior" value={signed(month.carryIn)} />
+              <StatRow
+                label={isCurrent ? "Saldo em conta até agora" : "Saldo em conta"}
+                value={signed(month.carryOut)}
+              />
+            </StatList>
+          ) : (
+            <span aria-hidden="true" />
+          )}
           <div className="flex flex-wrap content-start gap-2 @min-[640px]:grid">
             <Button variant="outline" onClick={() => setReserveOpen(true)}>
               <UmbrellaIcon />

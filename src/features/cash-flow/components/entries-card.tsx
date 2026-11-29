@@ -135,7 +135,7 @@ export function EntriesCard({
         <CardTitle>Lançamentos de {formatMonth(view.month)}</CardTitle>
         <CardDescription>
           {view.entries.length === 0
-            ? "Nenhum lançamento neste mês."
+            ? "Os automáticos do mês (proventos, faturas e conta); nada lançado à mão."
             : `${view.entries.length} ${view.entries.length === 1 ? "lançamento" : "lançamentos"}, fora os proventos da B3.`}
         </CardDescription>
         <CardAction className="flex flex-wrap items-center justify-end gap-2">
@@ -309,13 +309,6 @@ export function EntriesCard({
             onClick={() => void setExpanded(expanded === "todos" ? null : "todos")}
           >
             {expanded === "todos" ? "Mostrar menos" : `Ver todos (${view.entries.length})`}
-          </Button>
-        ) : null}
-
-        {view.entries.length === 0 ? (
-          <Button variant="outline" className="w-fit" onClick={openNew}>
-            <PlusIcon />
-            Lançar o primeiro
           </Button>
         ) : null}
       </CardContent>

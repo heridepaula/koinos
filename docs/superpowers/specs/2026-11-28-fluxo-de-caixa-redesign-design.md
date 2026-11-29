@@ -112,3 +112,27 @@ vilões do mês".
   lugar somadas (`merchantKey` do cartão e da conta; a descrição, ou a categoria sem ela, no
   lançamento à mão), os estornos descontando, com a quantidade de gastos e a parte no consumo do mês.
   Cada linha abre os gastos dela. Sem gasto, o card não aparece.
+
+## 6. Comitê de design de 2026-11-29 (skill design-committee, 3 rodadas)
+
+Feito no Chrome com os dados de novembro, em desktop (o celular não foi visto: a janela estava
+maximizada). O que mudou, com o porquê:
+
+- **Sem números repetidos.** O mesmo −R$ 7.293,03 aparecia cinco vezes (topo, "Faltou", "Saldo em
+  conta", "Capacidade de aporte", resumo da página). Saíram as linhas Entradas e Gastos do topo e do
+  resumo da página Para onde foi (a barra já mostra os dois), a "Capacidade de aporte" do card de
+  poupança e o selo do ritmo (o topo já tem o semáforo). Sobra anterior e Saldo em conta só aparecem
+  quando há sobra ou falta do mês anterior (senão o saldo é o próprio número do topo).
+- **Uma cor para gastos.** As barras de gastos do card e da página usam a mesma cor de "Gastos do
+  mês" da barra do topo (`--chart-4`).
+- **Textos honestos.** A lista de lançamentos dizia "Nenhum lançamento neste mês" em cima de cinco
+  linhas automáticas e tinha dois botões de lançar; agora diz que são os automáticos do mês, e
+  "Lançar o primeiro" saiu (o "Novo lançamento" fica). O ritmo diz "Compras do mês", porque usa as
+  compras pela data (R$ 11.930,22), enquanto o topo usa as faturas fechadas (R$ 15.192,91).
+- **O que o resumo escondia.** "Patrimônio R$ 0,00" na página Para onde foi ganha a nota "A carteira
+  comprou R$ X no mês, sem Reinvestimento lançado" quando é o caso.
+
+**Para o dono decidir (fora do comitê):** o salário e o reinvestimento de novembro não estão
+lançados, então o topo mostra o mês no vermelho e o patrimônio zerado. Importar o reinvestimento das
+compras da carteira (em vez de lançar à mão) mudaria a decisão de 2026-11-27 (opção C).
+

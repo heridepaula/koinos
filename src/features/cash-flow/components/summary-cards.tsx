@@ -6,8 +6,8 @@ import { formatBRL, formatPercent } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { monthSavingsRate, type HealthTone } from "../domain/insights";
 import type { ConfiguredCashFlowView } from "../domain/view";
-import { PACE_LABELS, paceTone, purchasesCount, ratioText } from "./format";
-import { TONE_BAR, ToneChip } from "./tone-chip";
+import { paceTone, purchasesCount, ratioText } from "./format";
+import { TONE_BAR } from "./tone-chip";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
 
@@ -97,10 +97,9 @@ export function CashFlowSummaryCards({
                   tone={paceTone(pacing.status)}
                 />
                 <p className="text-footnote text-muted-foreground tabular-nums">
-                  {money(pacing.spent)} de {money(pacing.available)} · {pacing.daysLeft}{" "}
-                  {pacing.daysLeft === 1 ? "dia" : "dias"}
+                  Compras do mês {money(pacing.spent)} de {money(pacing.available)} ·{" "}
+                  {pacing.daysLeft} {pacing.daysLeft === 1 ? "dia" : "dias"}
                 </p>
-                <ToneChip tone={paceTone(pacing.status)}>{PACE_LABELS[pacing.status]}</ToneChip>
               </>
             ) : closedUse !== null ? (
               <>
@@ -136,13 +135,12 @@ export function CashFlowSummaryCards({
           label={`Taxa de poupança (${windowLabel})`}
           value={ratioText(freedom.savingsRate)}
         >
-          <StatList>
-            {/* Sem mês fechado, o valor principal já é o do mês. */}
-            {freedom.usesMonth ? null : (
+          {/* Sem mês fechado, o valor principal já é o do mês: não repete a linha. */}
+          {freedom.usesMonth ? null : (
+            <StatList>
               <StatRow label="No mês" value={ratioText(monthSavingsRate(month))} />
-            )}
-            <StatRow label="Capacidade de aporte no mês" value={money(freedom.monthCapacity)} />
-          </StatList>
+            </StatList>
+          )}
           {rates.length > 1 ? (
             <div className="flex items-center justify-between gap-3 pt-3 text-muted-foreground">
               <span className="text-footnote">Tendência</span>

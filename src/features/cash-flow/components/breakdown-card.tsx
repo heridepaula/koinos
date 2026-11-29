@@ -125,7 +125,7 @@ export function BreakdownCard({ view }: Props) {
           {bar && widest > 0 ? (
             <span aria-hidden="true" className="mr-6 ml-9 block h-1.5 rounded-full bg-muted">
               <span
-                className="block h-full rounded-full bg-chart-2"
+                className="block h-full rounded-full bg-chart-4"
                 style={{ width: `${Math.max(0, item.amount / widest) * 100}%` }}
               />
             </span>
