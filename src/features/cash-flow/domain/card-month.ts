@@ -8,6 +8,7 @@ import {
 import { monthKeyOfTradeDate } from "@/shared/lib/time";
 import { cardCategoryOf, type CardRule } from "./card-categories";
 import { fromCents, toCents } from "./money";
+import { passThroughIds } from "./pass-through";
 import type { CategoryDef } from "./types";
 
 // Os cartões no fluxo de caixa (spec cartões §6): a fatura fechada entra no mês do fechamento, por
@@ -26,6 +27,8 @@ export type CardItemView = {
   installment: string | null;
   kind: "CHARGE" | "REFUND";
   merchantKey: string;
+  /** Repasse: compra para outra pessoa, devolvida e adiantada na fatura; não é gasto (§13). */
+  passThrough: boolean;
 };
 
 export type CardBillView = {
@@ -43,10 +46,12 @@ export type CardBillView = {
   paidBefore: number;
   /** O que o banco cobrou e não detalhou como compra. */
   other: number;
+  /** Os repasses da fatura: já fora de `spending` e das linhas. */
+  passThrough: number;
   reconciled: boolean;
   /** Por categoria, do maior para o menor. */
   lines: CardLine[];
-  /** As compras e os estornos, do mais novo ao mais velho. */
+  /** As compras e os estornos, do mais novo ao mais velho (os repasses também, marcados). */
   items: CardItemView[];
 };
 
@@ -72,7 +77,11 @@ function linesOf(items: readonly { category: string; amount: number }[]): CardLi
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
 }
 
-function itemOf(tx: CardTransaction, input: Categorize): CardItemView {
+function itemOf(
+  tx: CardTransaction,
+  input: Categorize,
+  passThrough: ReadonlySet<string> = new Set(),
+): CardItemView {
   return {
     id: tx.id,
     day: tx.date,
@@ -82,6 +91,7 @@ function itemOf(tx: CardTransaction, input: Categorize): CardItemView {
     installment: tx.installment ? `${tx.installment.number}/${tx.installment.total}` : null,
     kind: tx.kind === "REFUND" ? "REFUND" : "CHARGE",
     merchantKey: tx.merchantKey,
+    passThrough: passThrough.has(tx.id),
   };
 }
 
@@ -96,6 +106,7 @@ export function closedBills(
   },
 ): CardBillView[] {
   const views: CardBillView[] = [];
+  const passThrough = passThroughIds(input.transactions, input.rules);
   for (const bill of input.bills) {
     const closedOn = billClosingDay(bill, input.transactions);
     if (closedOn > input.today || monthKeyOfTradeDate(closedOn) < input.startMonth) continue;
@@ -109,10 +120,15 @@ export function closedBills(
     const items = input.transactions
       .filter((tx) => tx.billId === bill.billId && tx.accountId === bill.accountId)
       .filter(isSpending)
-      .map((tx) => itemOf(tx, input))
+      .map((tx) => itemOf(tx, input, passThrough))
       .sort((a, b) => b.day.getTime() - a.day.getTime());
-    const lines = linesOf(items);
+    const lines = linesOf(items.filter((item) => !item.passThrough));
     const itemized = lines.reduce((sum, line) => sum + toCents(line.amount), 0);
+    // O repasse saiu e voltou: sai do gasto da fatura, e o adiantamento dele continua no "pago antes".
+    const passed = items
+      .filter((item) => item.passThrough)
+      .reduce((sum, item) => sum + toCents(item.amount), 0);
+    const spent = toCents(spending.spending) - passed;
     const paidBefore = toCents(spending.spending) - toCents(bill.totalAmount);
     views.push({
       id: bill.id,
@@ -120,10 +136,11 @@ export function closedBills(
       institution: connection && connection.label !== card ? connection.label : null,
       closedOn,
       dueDate: bill.dueDate,
-      spending: spending.spending,
+      spending: fromCents(spent),
       totalAmount: bill.totalAmount,
       paidBefore: paidBefore > 0 ? fromCents(paidBefore) : 0,
-      other: fromCents(toCents(spending.spending) - itemized),
+      other: fromCents(spent - itemized),
+      passThrough: fromCents(passed),
       reconciled: spending.reconciled,
       lines,
       items,
@@ -145,8 +162,10 @@ export function billLines(bill: CardBillView): CardLine[] {
 export function monthPurchases(
   input: Categorize & { month: string; transactions: readonly CardTransaction[] },
 ): { lines: CardLine[]; amount: number; count: number } {
+  const passThrough = passThroughIds(input.transactions, input.rules);
   const items = input.transactions
     .filter((tx) => isSpending(tx) && monthKeyOfTradeDate(tx.date) === input.month)
+    .filter((tx) => !passThrough.has(tx.id))
     .map((tx) => itemOf(tx, input));
   const lines = linesOf(items);
   return {

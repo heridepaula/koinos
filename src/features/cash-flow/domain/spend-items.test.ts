@@ -29,6 +29,7 @@ const item = (patch: Partial<CardItemView>): CardItemView => ({
   installment: null,
   kind: "CHARGE",
   merchantKey: "IFOOD",
+  passThrough: false,
   ...patch,
 });
 
@@ -42,6 +43,7 @@ const bill = (items: CardItemView[], other = 0): CardBillView => ({
   totalAmount: 0,
   paidBefore: 0,
   other,
+  passThrough: 0,
   reconciled: true,
   lines: [],
   items,
@@ -79,6 +81,15 @@ describe("monthSpendItems", () => {
     expect(list.map((i) => i.amount)).toEqual([80, 30, -20]);
     expect(list.reduce((sum, i) => sum + i.amount, 0)).toBe(90);
   });
+});
+
+it("o repasse não é gasto: fica fora da lista", () => {
+  const items = monthSpendItems({
+    entries: [],
+    bills: [bill([item({ id: "p", amount: 300, passThrough: true }), item({ id: "q" })])],
+    bank: [],
+  });
+  expect(items.map((i) => i.id)).toEqual(["CARTAO:q"]);
 });
 
 describe("topVillains", () => {

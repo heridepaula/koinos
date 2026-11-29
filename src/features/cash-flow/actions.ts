@@ -12,6 +12,7 @@ import {
   todayTradeDate,
 } from "@/shared/lib/time";
 import { isCardCategory } from "./domain/card-categories";
+import { PASS_THROUGH, PASS_THROUGH_PREPAID } from "./domain/pass-through";
 import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
 import { recurringSuggestions } from "./domain/recurring";
 import { maxTurnoverAporte, pendingTurnover } from "./domain/turnover";
@@ -296,11 +297,25 @@ export const setCardCategoryAction = authActionClient
     if (!state.settings) throw new ActionError(NOT_CONFIGURED);
     const tx = state.cards.transactions.find((item) => item.id === parsedInput.id);
     if (!tx) throw new ActionError("Compra não encontrada.");
+    const byMerchant = parsedInput.scope === "MERCHANT" && tx.merchantKey !== "";
+    if (parsedInput.passThrough) {
+      // Repasse (spec cartões §13): o estabelecimento ganha a regra automática (repasse quando a
+      // fatura recebe um adiantamento do mesmo valor), e esta compra fica marcada de qualquer jeito.
+      if (byMerchant) {
+        await saveCardRule(
+          portfolioId,
+          { scope: "MERCHANT", key: tx.merchantKey, category: PASS_THROUGH_PREPAID },
+          tx.id,
+        );
+      }
+      await saveCardRule(portfolioId, { scope: "TX", key: tx.id, category: PASS_THROUGH }, null);
+      refresh();
+      return { ok: true as const };
+    }
     const categories = buildCategories(state.customCategories, state.settings.hiddenCategories);
     if (!isCardCategory(categories.get(parsedInput.category))) {
       throw new ActionError("Escolha uma categoria de gasto.");
     }
-    const byMerchant = parsedInput.scope === "MERCHANT" && tx.merchantKey !== "";
     await saveCardRule(
       portfolioId,
       {

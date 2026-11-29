@@ -72,6 +72,13 @@ export function CardBillDialog({
                 ciclo e por isso o total a pagar é menor que o gasto.
               </p>
             ) : null}
+            {bill.passThrough > 0 ? (
+              <Row
+                label="Repasses"
+                value={money(bill.passThrough)}
+                note="Compras para outras pessoas, devolvidas e adiantadas na fatura: fora do gasto."
+              />
+            ) : null}
             {bill.other !== 0 ? (
               <Row
                 label="Outros da fatura"
@@ -156,9 +163,16 @@ export function CardItemsList({
                     {dayLabel.format(item.day)} · {nameOf(item.category)}
                     {item.installment ? ` · parcela ${item.installment}` : ""}
                     {refund ? " · estorno" : ""}
+                    {item.passThrough ? " · repasse, fora dos gastos" : ""}
                   </span>
                 </span>
-                <span className={cn("font-medium tabular-nums", refund && "text-gain")}>
+                <span
+                  className={cn(
+                    "font-medium tabular-nums",
+                    refund && "text-gain",
+                    item.passThrough && "text-muted-foreground line-through",
+                  )}
+                >
                   <Sensitive>
                     {refund ? "+" : "−"}
                     {formatBRL(Math.abs(item.amount))}

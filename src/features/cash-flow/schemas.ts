@@ -115,4 +115,6 @@ export const cardCategoryInputSchema = z.object({
   id: z.string().regex(OBJECT_ID),
   category: z.string().min(1).max(CATEGORY_NAME_MAX),
   scope: z.enum(["TX", "MERCHANT"]),
+  /** Repasse (§13): a compra foi para outra pessoa, que devolveu, e o valor foi adiantado. */
+  passThrough: z.boolean().optional(),
 });

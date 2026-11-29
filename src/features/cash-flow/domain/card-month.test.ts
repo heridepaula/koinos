@@ -137,6 +137,36 @@ describe("closedBills", () => {
   });
 });
 
+describe("repasse (§13)", () => {
+  // A recarga de 300 para outra pessoa, adiantada na fatura no mesmo dia (10/11/2026).
+  const recharge = tx("b3", 300, { merchantKey: "BILHUNICO", categoryId: "19020000" });
+  const prepaid = tx("b3", -300, { kind: "PAYMENT", categoryId: "08000000" });
+  const rule = { scope: "MERCHANT" as const, key: "BILHUNICO", category: "repasse-adiantado" };
+  const transactions = [...TXS, recharge, prepaid];
+
+  it("sai das linhas e do gasto da fatura, e continua na lista marcada", () => {
+    const [plain] = run({ transactions });
+    const [view] = run({ transactions, rules: [rule] });
+    expect(view!.spending).toBe(plain!.spending - 300);
+    expect(view!.passThrough).toBe(300);
+    expect(view!.other).toBe(plain!.other);
+    expect(view!.lines.some((line) => line.category === "transporte")).toBe(false);
+    expect(view!.items.find((item) => item.id === recharge.id)?.passThrough).toBe(true);
+  });
+
+  it("sai das compras do mês", () => {
+    const base = monthPurchases({ month: "2026-11", transactions, rules: [], categories: CATS });
+    const passed = monthPurchases({
+      month: "2026-11",
+      transactions,
+      rules: [rule],
+      categories: CATS,
+    });
+    expect(passed.amount).toBe(base.amount - 300);
+    expect(passed.count).toBe(base.count - 1);
+  });
+});
+
 describe("monthPurchases", () => {
   const purchases = [
     tx(null, 100, { date: day("2026-11-30"), status: "PENDING" }),

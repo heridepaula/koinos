@@ -39,16 +39,18 @@ export function CardCategoryDialog({
 }) {
   const [category, setCategory] = useState("");
   const [merchant, setMerchant] = useState(true);
+  const [passThrough, setPassThrough] = useState(false);
   const [shownFor, setShownFor] = useState<string | null>(null);
   // Uma compra nova na folha: a escolha volta para a categoria dela.
   if (item && shownFor !== item.id) {
     setShownFor(item.id);
     setCategory(item.category);
     setMerchant(item.merchantKey !== "");
+    setPassThrough(item.passThrough);
   }
   const { execute, isPending } = useAction(setCardCategoryAction, {
     onSuccess: () => {
-      toast.success("Categoria trocada.");
+      toast.success(passThrough ? "Marcada como repasse." : "Categoria trocada.");
       onOpenChange(false);
     },
     onError: ({ error }) => toast.error(actionErrorMessage(error)),
@@ -58,22 +60,46 @@ export function CardCategoryDialog({
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
       <ResponsiveDialogContent className="sm:max-w-xl">
         <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>Categoria da compra</ResponsiveDialogTitle>
+          <ResponsiveDialogTitle>Compra no cartão</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>{item.description}</ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="grid gap-5">
-          <CategoryPicker
-            categories={categories}
-            direction="OUT"
-            value={category}
-            onChange={setCategory}
-            keep={item.category}
-            name="card-category"
-            only={isCardCategory}
-          />
+          {/* Repasse (spec cartões §13): a compra foi para outra pessoa, que devolveu o dinheiro. */}
+          <label className="flex items-start justify-between gap-4 text-sm">
+            <span className="grid gap-0.5">
+              <span className="font-medium">Paguei por outra pessoa e ela me devolveu</span>
+              <span className="text-footnote text-muted-foreground">
+                Sai dos gastos e da fatura do mês: o dinheiro saiu e voltou.
+              </span>
+            </span>
+            <Switch checked={passThrough} onCheckedChange={setPassThrough} />
+          </label>
+          {passThrough ? null : (
+            <CategoryPicker
+              categories={categories}
+              direction="OUT"
+              value={category}
+              onChange={setCategory}
+              keep={item.category}
+              name="card-category"
+              only={isCardCategory}
+            />
+          )}
           {item.merchantKey !== "" ? (
-            <label className="flex items-center justify-between gap-4 text-sm">
-              <span>Usar também nas próximas de {item.merchantKey}</span>
+            <label className="flex items-start justify-between gap-4 text-sm">
+              <span className="grid gap-0.5">
+                <span>
+                  {passThrough
+                    ? `Fazer o mesmo nas próximas de ${item.merchantKey}`
+                    : `Usar também nas próximas de ${item.merchantKey}`}
+                </span>
+                {passThrough ? (
+                  <span className="text-footnote text-muted-foreground">
+                    Só quando você adiantar o mesmo valor na fatura, no mesmo dia ou no seguinte. As
+                    outras compras de lá continuam como gasto.
+                  </span>
+                ) : null}
+              </span>
               <Switch checked={merchant} onCheckedChange={setMerchant} />
             </label>
           ) : null}
@@ -81,7 +107,14 @@ export function CardCategoryDialog({
         <ResponsiveDialogFooter>
           <Button
             disabled={isPending || category === ""}
-            onClick={() => execute({ id: item.id, category, scope: merchant ? "MERCHANT" : "TX" })}
+            onClick={() =>
+              execute({
+                id: item.id,
+                category,
+                scope: merchant ? "MERCHANT" : "TX",
+                passThrough,
+              })
+            }
           >
             {isPending ? <Spinner /> : null}
             Salvar

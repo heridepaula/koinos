@@ -372,3 +372,26 @@ Pix recebidos) continuam lançadas à mão.
   corrigir: a regra por estabelecimento usa a descrição, então vale para o mesmo recebedor.
 - **Tela:** uma linha "Pix e boletos da conta" na lista do mês, abrindo a folha com as saídas e a
   troca de categoria, como a da fatura.
+
+## 13. Repasse (2026-11-28, pedido do dono)
+
+O dono recarrega o bilhete único de outra pessoa no cartão, ela devolve o dinheiro e ele adianta o
+mesmo valor na fatura, no mesmo dia ou no seguinte. Nos dados: 10 vezes de dez/2025 a nov/2026,
+de R$ 190 a R$ 300 (R$ 2.281 no total); as recargas pequenas (R$ 10 a R$ 30) não têm adiantamento e
+são dele. O dinheiro saiu e voltou: não é gasto. Escolha do dono: marcar a compra como repasse, com
+regra automática.
+
+- **Regras** (`domain/pass-through.ts`, nas mesmas `cash_flow_card_rules`): `repasse` numa compra
+  (`TX`) marca aquela compra; `repasse-adiantado` num estabelecimento (`MERCHANT`) marca a compra
+  dele que casa com um pagamento da fatura (`PAYMENT` do cartão) de mesmo valor, no mesmo cartão,
+  até 1 dia antes ou depois, cada pagamento uma vez só. A regra da compra decide antes: outra
+  categoria nela desmarca. Essas duas chaves não são categorias: `cardCategoryOf` as ignora, e a
+  compra mantém a categoria do mapa para exibir.
+- **Efeito:** a compra sai das linhas da fatura, do gasto da fatura (`spending` − repasses, com
+  `CardBillView.passThrough`), das compras do mês (o ritmo), dos gastos um a um e dos vilões. O
+  "pago antes" não muda: o adiantamento saiu da conta mesmo. O boleto do adiantamento na conta já
+  era ignorado como pagamento da fatura (§12).
+- **Tela:** na folha da compra (fatura), "Paguei por outra pessoa e ela me devolveu" e, com o
+  estabelecimento, "Fazer o mesmo nas próximas de X" (grava as duas regras). Na fatura, a linha
+  aparece riscada com "repasse, fora dos gastos" e o total em "Repasses".
+

@@ -63,7 +63,10 @@ export function monthSpendItems(input: {
     });
   }
   for (const bill of input.bills) {
-    for (const item of bill.items) items.push(cardItem(item, "CARTAO", bill.card));
+    for (const item of bill.items) {
+      // O repasse saiu e voltou (§13): não é gasto.
+      if (!item.passThrough) items.push(cardItem(item, "CARTAO", bill.card));
+    }
     if (bill.other !== 0) {
       items.push({
         id: `FATURA:${bill.id}`,
