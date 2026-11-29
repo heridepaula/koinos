@@ -64,6 +64,12 @@ no Gemini.
   `financeCharges` e `payments`. Não há campo de estado: a lista só tem faturas fechadas.
 - **A conta da fatura fecha ao centavo** nas três últimas: total(B) = total(B−1) − pagamentos(B) +
   compras(B) − estornos(B) + R$ 36,50. Os R$ 36,50 não aparecem como transação em nenhuma das contas.
+  > Corrigido em 2026-11-29: não é tarifa nem anuidade do Inter. É uma parcela da assinatura da Suno
+  > ("TRMF CONSULT SUNOMEMBR", 12 × R$ 36,50, compra de 24/11/2025) que a Pluggy ainda não devolvia.
+  > Numa nova leitura as parcelas 11/12 e 12/12 chegaram e o resto das faturas de outubro e novembro
+  > foi a zero; só a de setembro segue com os 36,50 (a 10/12 nunca veio). As faturas de maio a agosto
+  > têm restos maiores (R$ 203,16 e 150,62) pelo mesmo motivo: parcelas de compras de antes da janela
+  > de 12 meses. O IOF internacional (R$ 3,50 e 3,85) vem como transação e já entra nas compras.
 - A Pluggy estava lenta e instável: de 11 a 18 s por página de 500 transações, `/categories` em
   60 s, e erros 502/504 em várias chamadas (um a cada duas, em alguns momentos).
 - O fluxo de caixa começa em 2026-11, com teto, e não tem nenhum lançamento: nada a duplicar.
@@ -372,6 +378,14 @@ Pix recebidos) continuam lançadas à mão.
   corrigir: a regra por estabelecimento usa a descrição, então vale para o mesmo recebedor.
 - **Tela:** uma linha "Pix e boletos da conta" na lista do mês, abrindo a folha com as saídas e a
   troca de categoria, como a da fatura.
+
+> Em 2026-11-29 (o dono viu a fatura fechada e o pagamento dela em dobro): o boleto de R$ 8.663,00
+> ("Pagamento efetuado - Pagamento Fatura - …") saiu da conta antes de o cartão registrar o
+> pagamento, então não casou e contou na fatura e em "Pix e boletos". Agora também sai como
+> pagamento da fatura a saída com a descrição de pagamento de fatura e o boleto do valor exato de
+> uma fatura, de 10 dias antes do fechamento a 10 dias depois do vencimento, e qualquer boleto pago
+> ao Bradescard (o cartão da Amazon, "Pagamento de Título - BANCO BRADESCARD S A"), porque ele só
+> emite cartão e o dono pode pagar um valor diferente do total.
 
 ## 13. Repasse (2026-11-28, pedido do dono)
 

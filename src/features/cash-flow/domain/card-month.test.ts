@@ -253,6 +253,62 @@ describe("bankOutflows (Pix e boletos da conta, spec §12)", () => {
     expect(items.map((i) => i.amount)).toEqual([498, 75]);
   });
 
+  it("o boleto de pagamento da fatura sai pela descrição, antes de o cartão registrar (29/11/2026)", () => {
+    const items = bankOutflows({
+      transactions: [
+        bank(-8663, "2026-11-29", {
+          operationType: "BOLETO",
+          categoryId: "05000000",
+          description: "Pagamento efetuado - Pagamento Fatura - HERIVELTON GONZAGA DE PAULA",
+        }),
+      ],
+      rules: [],
+      categories: CATS,
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("o boleto do valor exato de uma fatura, perto do vencimento, é o pagamento dela", () => {
+    const amazon = bill("a1", "2026-12-01", 568.42, {
+      accountId: "amazon",
+      closingDate: day("2026-11-16"),
+    });
+    const titulo = (iso: string) =>
+      bank(-568.42, iso, {
+        operationType: "BOLETO",
+        categoryId: "05000000",
+        description: "Pagamento de Título - BANCO BRADESCARD S A",
+      });
+    const run = (iso: string) =>
+      bankOutflows({ transactions: [titulo(iso)], bills: [amazon], rules: [], categories: CATS });
+    expect(run("2026-11-30")).toEqual([]);
+    expect(run("2026-10-01")).toEqual([]); // o Bradescard é sempre fatura
+    // Outro recebedor, longe do fechamento e do vencimento: o mesmo valor é só um boleto qualquer.
+    const other = (iso: string) =>
+      bankOutflows({
+        transactions: [{ ...titulo(iso), description: "Pagamento de Título - Loja" }],
+        bills: [amazon],
+        rules: [],
+        categories: CATS,
+      });
+    expect(other("2026-10-01").map((i) => i.amount)).toEqual([568.42]);
+  });
+
+  it("qualquer valor pago ao Bradescard é fatura, mesmo fora do total", () => {
+    const items = bankOutflows({
+      transactions: [
+        bank(-300, "2026-11-30", {
+          operationType: "BOLETO",
+          categoryId: "05000000",
+          description: "Pagamento de Título - BANCO BRADESCARD S A",
+        }),
+      ],
+      rules: [],
+      categories: CATS,
+    });
+    expect(items).toEqual([]);
+  });
+
   it("monthPurchases ignora a conta corrente", () => {
     expect(
       monthPurchases({

@@ -203,7 +203,12 @@ export function replayCashFlow(input: {
     rules: cards.rules,
     categories,
   });
-  const bank = bankOutflows({ transactions: cards.transactions, rules: cards.rules, categories });
+  const bank = bankOutflows({
+    transactions: cards.transactions,
+    bills: cards.bills,
+    rules: cards.rules,
+    categories,
+  });
   const bankIn = bankInflows({ transactions: cards.transactions, rules: cards.rules, categories });
   const months = cashFlowMonths({
     startMonth,

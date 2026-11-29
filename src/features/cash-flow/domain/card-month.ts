@@ -182,12 +182,29 @@ const PAYMENT_MATCH_DAYS = 2;
 const EXCLUDED_CATEGORY = /^(04|03)|^05100000$/;
 
 /**
+ * O pagamento da fatura pela descrição ("Pagamento efetuado - Pagamento Fatura - …", no Inter): vale
+ * mesmo antes de o cartão registrar o pagamento. Em 29/11/2026 o boleto de R$ 8.663,00 saiu da conta
+ * sem o pagamento no cartão e contou duas vezes, na fatura e em "Pix e boletos". O boleto do cartão
+ * da Amazon vem como "Pagamento de Título - BANCO BRADESCARD S A": o Bradescard só emite cartão, então
+ * qualquer valor pago a ele é fatura (o dono pode pagar outro valor que não o total).
+ */
+const BILL_PAYMENT_TEXT = /PAGAMENTO\s+(DE\s+)?FATURA|FATURA\s+(DO\s+)?CARTAO|BRADESCARD/;
+/** Um boleto do valor exato de uma fatura, até 10 dias antes do fechamento ou depois do vencimento. */
+const BILL_WINDOW_DAYS = 10;
+
+const plainText = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+/**
  * As saídas da conta corrente que entram no fluxo de caixa (spec cartões §12): Pix e boletos, sem o
  * pagamento da fatura do cartão (já conta pela fatura), sem as transferências entre contas do
  * titular e sem investimentos. Do mais novo ao mais velho, com o valor positivo.
+ *
+ * O pagamento da fatura sai por três caminhos: o mesmo valor pago no cartão em até 2 dias, a
+ * descrição de pagamento de fatura, ou o valor exato de uma fatura perto do fechamento ou do
+ * vencimento (o boleto de outro banco, como o da Bradescard).
  */
 export function bankOutflows(
-  input: Categorize & { transactions: readonly CardTransaction[] },
+  input: Categorize & { transactions: readonly CardTransaction[]; bills?: readonly CardBill[] },
 ): CardItemView[] {
   const payments = input.transactions
     .filter((tx) => tx.accountType !== "BANK" && tx.kind === "PAYMENT")
@@ -197,8 +214,18 @@ export function bankOutflows(
     .filter((tx) => tx.accountType === "BANK" && tx.amount < 0)
     .filter((tx) => !tx.selfTransfer && !EXCLUDED_CATEGORY.test(tx.categoryId ?? ""))
     .sort((a, b) => a.date.getTime() - b.date.getTime() || a.id.localeCompare(b.id));
+  const billWindows = (input.bills ?? []).map((bill) => ({
+    cents: toCents(bill.totalAmount),
+    from: (bill.closingDate ?? bill.dueDate).getTime() - BILL_WINDOW_DAYS * DAY_MS,
+    to: bill.dueDate.getTime() + BILL_WINDOW_DAYS * DAY_MS,
+  }));
   for (const tx of outflows) {
     const cents = toCents(Math.abs(tx.amount));
+    if (BILL_PAYMENT_TEXT.test(plainText(tx.description))) continue;
+    const time = tx.date.getTime();
+    if (billWindows.some((bill) => bill.cents === cents && time >= bill.from && time <= bill.to)) {
+      continue;
+    }
     const payment = payments.find(
       (p) =>
         !p.used &&
