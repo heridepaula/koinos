@@ -26,12 +26,15 @@ export function ForecastMonth({
   month,
   items,
   budget,
+  budgetMonth,
   categories: list,
   merchantGroups,
 }: {
   month: string;
   items: readonly InstallmentItem[];
+  /** As entradas do mês atual: a referência do teto, já que as do mês futuro não se sabem. */
   budget: number | null;
+  budgetMonth: string;
   categories: readonly CategoryDef[];
   merchantGroups: MerchantGroupsView;
 }) {
@@ -86,12 +89,12 @@ export function ForecastMonth({
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <Stat label="Já comprometido" value={money(committed)} />
           <Stat
-            label="Do teto"
-            value={budget ? formatPercent(committed / budget, 0) : "Sem teto"}
+            label={`Das entradas de ${formatMonth(budgetMonth)}`}
+            value={budget ? formatPercent(committed / budget, 0) : "—"}
           />
           {free !== null ? (
             <Stat
-              label="Livre no teto"
+              label="Sobraria das entradas"
               value={<span className={cn(free < 0 && "text-loss")}>{money(free)}</span>}
             />
           ) : null}

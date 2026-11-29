@@ -60,7 +60,7 @@ export type CashEntry = {
 export type CashFlowSettings = {
   /** Primeiro mês do controle (AAAA-MM): nada antes dele conta, nem os proventos. */
   startMonth: string;
-  /** Teto de gastos por mês; nulo, sem ritmo diário. */
+  /** Sem uso desde 2026-11-29: o teto é a soma das entradas do mês (`view.budget`). */
   monthlyBudget: number | null;
   /** Saldo da reserva de emergência no começo do `startMonth`. */
   reserveStart: number;

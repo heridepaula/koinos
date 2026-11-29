@@ -107,8 +107,8 @@ export function HeroCard({ view }: { view: HeroView }) {
               entrada.
             </p>
             <p>
-              O selo usa o ritmo do teto quando há teto; sem ele, o resultado. No mês aberto, um
-              resultado negativo é só atenção: a renda pode ainda não ter caído.
+              O selo usa o ritmo do teto (a soma das entradas do mês); sem entrada, o resultado. No
+              mês aberto, um resultado negativo é só atenção: a renda pode ainda não ter caído.
             </p>
           </InfoButton>
         </CardAction>

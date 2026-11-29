@@ -48,17 +48,6 @@ export function SettingsFields({
         <FieldDescription>Nada antes dele conta, nem os proventos.</FieldDescription>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-budget`}>Teto de gastos por mês</FieldLabel>
-        <MoneyInput
-          id={`${idPrefix}-budget`}
-          allowEmpty
-          placeholder="0,00"
-          defaultValue={draft.monthlyBudget}
-          onValueChange={(value) => set("monthlyBudget", value)}
-        />
-        <FieldDescription>Em branco, sem ritmo diário.</FieldDescription>
-      </Field>
-      <Field>
         <FieldLabel htmlFor={`${idPrefix}-reserve`}>Reserva de emergência no início</FieldLabel>
         <MoneyInput
           id={`${idPrefix}-reserve`}

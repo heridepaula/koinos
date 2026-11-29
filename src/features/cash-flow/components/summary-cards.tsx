@@ -50,7 +50,7 @@ export function CashFlowSummaryCards({
     | "pacing"
     | "budgetUse"
     | "freedom"
-    | "settings"
+    | "budget"
     | "isCurrent"
     | "spending"
     | "cards"
@@ -82,9 +82,9 @@ export function CashFlowSummaryCards({
                 <span className="text-subheadline text-muted-foreground"> por dia</span>
               </span>
             ) : closedUse !== null ? (
-              `${formatPercent(closedUse, 0)} do teto`
+              `${formatPercent(closedUse, 0)} das entradas`
             ) : (
-              "Sem teto"
+              "Sem entradas"
             )
           }
         >
@@ -110,13 +110,13 @@ export function CashFlowSummaryCards({
                   tone={closedUse > 1 ? "warn" : "gain"}
                 />
                 <p className="text-footnote text-muted-foreground tabular-nums">
-                  {money(spending.consumption)} de {money(view.settings.monthlyBudget ?? 0)}
+                  {money(spending.consumption)} de {money(view.budget ?? 0)} que entraram
                 </p>
               </>
             ) : (
               <p className="text-footnote text-muted-foreground">
                 {view.isCurrent ? (
-                  "Defina um teto em Configurar para ver quanto dá para gastar por dia."
+                  "Nada entrou neste mês ainda: o teto é a soma das entradas do mês."
                 ) : (
                   <>Gasto no mês: {money(spending.consumption)}</>
                 )}

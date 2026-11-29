@@ -74,7 +74,8 @@ async function CashFlowContent({
         <ForecastMonth
           month={forecastMonth.month}
           items={forecastMonth.items}
-          budget={view.settings.monthlyBudget}
+          budget={view.budget}
+          budgetMonth={view.month}
           categories={view.categories}
           merchantGroups={view.merchantGroups}
         />

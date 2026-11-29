@@ -186,6 +186,11 @@ Para cada mês `t` de `startMonth` até o mês pedido, em centavos inteiros:
 
 ### 5.5 Ritmo diário
 
+> Mudou em 2026-11-29 (escolha do dono): o teto não é mais informado na configuração. Ele é a soma
+> das entradas do mês (fora a reserva): salário, proventos, reembolsos e as outras entradas que
+> contam (`view.budget`); no mês aberto, as que já entraram. Sem entrada, não há ritmo. O mês de
+> previsão das parcelas compara com as entradas do mês atual, porque as do mês futuro não se sabem.
+
 - Só no mês atual e só com teto (`monthlyBudget`, nulo = sem ritmo; o card diz "Defina um teto").
 - `disponivel = teto + sobraAnterior` (a sobra acumulada soma, como na spec; negativa diminui).
 - `consumo = essencial + estilo de vida − reembolsos que abatem esses grupos`, piso 0. Investimento

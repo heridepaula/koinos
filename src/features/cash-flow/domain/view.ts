@@ -109,7 +109,12 @@ export type ConfiguredCashFlowView = {
   incomeItems: SpendItem[];
   /** O agrupamento das compras do cartão (spec cartões §14). */
   merchantGroups: MerchantGroupsView;
-  /** Só no mês atual e com teto. */
+  /**
+   * O teto do mês: a soma das entradas dele (fora a reserva), por escolha do dono de 2026-11-29;
+   * nulo sem entrada. No mês aberto, as entradas até agora.
+   */
+  budget: number | null;
+  /** Só no mês atual e com entrada no mês. */
   pacing: Pacing | null;
   budgetUse: number | null;
   freedom: FreedomSummary;
@@ -234,6 +239,8 @@ export function buildCashFlowView(input: {
   const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
   const isCurrent = month === currentMonth;
   const cashMonth = months.find((item) => item.month === month)!;
+  // O teto: as entradas do mês (o salário, os proventos, os reembolsos…), nunca a configuração.
+  const budget = cashMonth.inflows > 0 ? cashMonth.inflows : null;
   const ofMonth = (key: string) =>
     input.entries.filter((entry) => monthKeyOfTradeDate(entry.date) === key);
   const entries = ofMonth(month);
@@ -301,7 +308,7 @@ export function buildCashFlowView(input: {
     }),
     pacing: isCurrent
       ? dailyPacing({
-          budget: settings.monthlyBudget,
+          budget,
           carryIn: cashMonth.carryIn,
           consumption: spent.consumption,
           fixedConsumption: spent.fixed,
@@ -309,7 +316,8 @@ export function buildCashFlowView(input: {
           daysInMonth: daysInMonth(month),
         })
       : null,
-    budgetUse: budgetUse(settings.monthlyBudget, spent.consumption),
+    budget,
+    budgetUse: budgetUse(budget, spent.consumption),
     freedom: freedomSummary(months, cashMonth),
     turnover: pending
       ? { ...pending, opportunity: pending.kind === "SURPLUS" ? yieldOn(pending.carryOut) : null }

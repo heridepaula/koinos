@@ -36,13 +36,14 @@ const SIDES: { direction: Direction; label: string }[] = [
 
 const draftOf = (settings: CashFlowSettings): SettingsDraft => ({
   startMonth: settings.startMonth,
-  monthlyBudget: settings.monthlyBudget,
+  // O teto saiu da configuração (2026-11-29): é a soma das entradas do mês.
+  monthlyBudget: null,
   reserveStart: settings.reserveStart,
   autoCoverDeficit: settings.autoCoverDeficit,
 });
 
 /**
- * "Configurar" (spec §9.3): início, teto, reserva e cobertura; as categorias padrão a mostrar (as
+ * "Configurar" (spec §9.3): início, reserva e cobertura (o teto é a soma das entradas do mês); as categorias padrão a mostrar (as
  * obrigatórias sempre aparecem) e as próprias, com criar, editar e arquivar.
  */
 export function SettingsDialog({
@@ -100,7 +101,7 @@ export function SettingsDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Configurar o fluxo de caixa</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            O início, o teto, a reserva, os cartões e as categorias que aparecem ao lançar.
+            O início, a reserva, os cartões e as categorias que aparecem ao lançar.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="@container/settings grid gap-6">

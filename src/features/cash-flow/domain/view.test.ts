@@ -37,6 +37,7 @@ const SETTINGS: CashFlowSettings = {
 
 const ENTRIES: CashEntry[] = [
   entry("moradia", 3_000, "2026-11-01"),
+  entry("salario-pj", 10_000, "2026-11-05", "IN"),
   entry("lazer", 500, "2026-10-20"),
   entry("salario-pj", 10_000, "2026-10-05", "IN"),
   entry("moradia", 3_000, "2026-09-10"),
@@ -69,6 +70,17 @@ describe("buildCashFlowView", () => {
     });
   });
 
+  it("o teto é a soma das entradas do mês; sem entrada, sem ritmo", () => {
+    const nov = view();
+    expect(nov.budget).toBe(10_000);
+    expect(nov.pacing?.available).toBe(10_000 + nov.cashMonth.carryIn);
+    const noIncome = view({
+      entries: ENTRIES.filter((e) => e.date.getTime() !== day("2026-11-05").getTime()),
+    });
+    expect(noIncome.budget).toBeNull();
+    expect(noIncome.pacing).toBeNull();
+  });
+
   it("às 23h30 do último dia ainda é o mês de São Paulo", () => {
     const late = view({ now: new Date("2026-12-01T02:30:00.000Z") });
     expect(late.currentMonth).toBe("2026-11");
@@ -88,7 +100,9 @@ describe("buildCashFlowView", () => {
     expect(october.turnover).toBeNull();
     expect(october.suggestions).toEqual([]);
     expect(october.pacing).toBeNull();
-    expect(october.budgetUse).toBeCloseTo(500 / 6_000, 10);
+    // O teto de outubro são as entradas de outubro (o salário de 10.000), não a configuração.
+    expect(october.budget).toBe(10_000);
+    expect(october.budgetUse).toBeCloseTo(500 / 10_000, 10);
     expect(view().turnover).toMatchObject({ month: "2026-10", kind: "SURPLUS", carryOut: 16_500 });
   });
 
@@ -138,7 +152,7 @@ describe("buildCashFlowView", () => {
   });
 
   it("só os lançamentos do mês visto", () => {
-    expect(view().entries.map((item) => item.category)).toEqual(["moradia"]);
+    expect(view().entries.map((item) => item.category)).toEqual(["moradia", "salario-pj"]);
   });
 
   it("a conferência do reinvestimento com a carteira", () => {
@@ -252,7 +266,7 @@ describe("os cartões na tela", () => {
   it("o % do teto de outubro (fechado) usa as compras de outubro", () => {
     const oct = view({ cards, requestedMonth: "2026-10" });
     expect(oct.spending.consumption).toBe(500 + 1_500 + 250);
-    expect(oct.budgetUse).toBe(2_250 / 6_000);
+    expect(oct.budgetUse).toBe(2_250 / 10_000);
     expect(oct.cards.bills).toEqual([]);
   });
 
