@@ -1,6 +1,7 @@
 import type { CardBillView, CardItemView } from "./card-month";
 import { normalizeName } from "./categories";
 import { CONSUMPTION_GROUPS } from "./insights";
+import { EMPTY_BOOK, merchantGroup, type GroupBook } from "./merchant-groups";
 import { fromCents, toCents } from "./money";
 import type { CashEntry, CategoryDef, CategoryGroup } from "./types";
 
@@ -23,21 +24,33 @@ export type SpendItem = {
   /** Positivo no gasto; negativo num estorno. */
   amount: number;
   installment: string | null;
-  /** A chave do estabelecimento, para juntar as compras do mesmo lugar. */
+  /** A chave do estabelecimento, para juntar as compras do mesmo lugar (o grupo, no cartão). */
   merchant: string;
+  /** O nome do estabelecimento ou do grupo; vazio num lançamento sem descrição. */
+  merchantLabel: string;
 };
 
-const cardItem = (item: CardItemView, source: SpendSource, origin: string): SpendItem => ({
-  id: `${source}:${item.id}`,
-  source,
-  day: item.day,
-  description: item.description,
-  origin,
-  category: item.category,
-  amount: item.amount,
-  installment: item.installment,
-  merchant: `m:${item.merchantKey || normalizeName(item.description)}`,
-});
+const cardItem = (
+  item: CardItemView,
+  source: SpendSource,
+  origin: string,
+  book: GroupBook | null,
+): SpendItem => {
+  // O cartão agrupa pela loja (spec cartões §14); a conta corrente, pelo recebedor.
+  const group = book ? merchantGroup(item.description, book) : null;
+  return {
+    id: `${source}:${item.id}`,
+    source,
+    day: item.day,
+    description: item.description,
+    origin,
+    category: item.category,
+    amount: item.amount,
+    installment: item.installment,
+    merchant: group ? `g:${group.key}` : `m:${item.merchantKey || normalizeName(item.description)}`,
+    merchantLabel: group?.label ?? item.description,
+  };
+};
 
 /** Os gastos do mês: só saídas, fora a reserva (que não é gasto nem patrimônio que sai da conta). */
 export function monthSpendItems(input: {
@@ -46,7 +59,10 @@ export function monthSpendItems(input: {
   bills: readonly CardBillView[];
   /** As saídas da conta corrente do mês visto. */
   bank: readonly CardItemView[];
+  /** As decisões de grupo do dono, para juntar as compras do cartão. */
+  book?: GroupBook;
 }): SpendItem[] {
+  const book = input.book ?? EMPTY_BOOK;
   const items: SpendItem[] = [];
   for (const entry of input.entries) {
     if (entry.direction !== "OUT") continue;
@@ -60,12 +76,13 @@ export function monthSpendItems(input: {
       amount: entry.amount,
       installment: null,
       merchant: entry.description ? `m:${normalizeName(entry.description)}` : `c:${entry.category}`,
+      merchantLabel: entry.description ?? "",
     });
   }
   for (const bill of input.bills) {
     for (const item of bill.items) {
       // O repasse saiu e voltou (§13): não é gasto.
-      if (!item.passThrough) items.push(cardItem(item, "CARTAO", bill.card));
+      if (!item.passThrough) items.push(cardItem(item, "CARTAO", bill.card, book));
     }
     if (bill.other !== 0) {
       items.push({
@@ -78,10 +95,11 @@ export function monthSpendItems(input: {
         amount: bill.other,
         installment: null,
         merchant: `f:${bill.card}`,
+        merchantLabel: "Cobrado na fatura sem detalhe",
       });
     }
   }
-  for (const item of input.bank) items.push(cardItem(item, "CONTA", "Pix e boletos"));
+  for (const item of input.bank) items.push(cardItem(item, "CONTA", "Pix e boletos", null));
   return items;
 }
 
@@ -140,7 +158,7 @@ export function topVillains(input: {
       return {
         merchant,
         label:
-          newest.description ?? input.categories.get(biggest.category)?.name ?? "Outros gastos",
+          newest.merchantLabel || input.categories.get(biggest.category)?.name || "Outros gastos",
         category: biggest.category,
         total: fromCents(cents),
         count: charges.length,

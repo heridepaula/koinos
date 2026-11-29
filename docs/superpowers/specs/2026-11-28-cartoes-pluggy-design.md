@@ -395,3 +395,58 @@ regra automática.
   estabelecimento, "Fazer o mesmo nas próximas de X" (grava as duas regras). Na fatura, a linha
   aparece riscada com "repasse, fora dos gastos" e o total em "Repasses".
 
+## 14. Agrupar as compras por loja (2026-11-28, pedido do dono)
+
+"Uber, uma linha com o total de gasto no mês; expandindo, mostra cada gasto." Análise só de leitura
+dos 12 meses (1.798 compras, 12 faturas): a fatura de novembro tinha 154 linhas e o Uber aparecia
+com 3 "estabelecimentos". Agrupado, 154 → 71 linhas; na média, 149 → 82 por fatura.
+
+### 14.1 A chave (`domain/merchant-groups.ts`)
+
+- **O nome da loja** (`merchantBase`) sai da descrição, na hora (o `merchantKey` guardado ficou
+  com a regra antiga nos meses que a Pluggy não devolve mais): as maquininhas mandam 22 letras de
+  nome e depois a cidade e o país, então vale o corte pelas 22 letras; depois saem o intermediário
+  de pagamento (MP, EC, DL, EBN, JIM.COM…: a loja é o que vem depois), o CNPJ na frente e o número
+  da loja ("LJ144", "FL 66", "2807").
+- **A lista de marcas** (`brandOf`): Uber, 99, 99Food, iFood, Keeta, Mercado Livre, Shein, Shopee,
+  TikTok Shop, AliExpress, Lotérica, Swift, Drogasil, Posto Metropolitano, Amazon, YouTube Premium,
+  Assaí, Renner, Carrefour, Vivo, Bilhete Único, Recarga de celular. Resolve 45% das compras.
+- **As decisões do dono** (`cash_flow_merchant_groups`, `groupBook`): juntar uma loja a um grupo,
+  separá-la (o próprio nome) ou renomear o grupo inteiro (`name` "=" + o nome antigo). Vencem a
+  lista de marcas.
+- Só o cartão: a conta corrente já agrupa pelo recebedor.
+
+### 14.2 A tela
+
+- **Folha da fatura:** "Por loja" (padrão) ou "Por data". Uma linha por loja com a quantidade, a
+  categoria (ou "várias categorias") e o total, do maior para o menor; tocar abre as compras. Uma
+  loja com uma compra só fica como linha normal. O repasse aparece no grupo, sem somar.
+- **Folha da compra:** a seção "Grupo": em que grupo a loja fica (os grupos da fatura, ou "só esta
+  loja") e o nome do grupo para renomear.
+- **Detalhe da categoria e vilões:** os mesmos grupos (o Uber passa a ser um vilão só).
+- **O alerta** (`MerchantReview`, no topo da página): as divergências do Gemini ("podem estar no
+  grupo errado": Separar ou Está certo) e as sugestões ("Juntar X em Y?": Juntar ou Não). As
+  sugestões vêm do Gemini e dos nomes parecidos (`sameMerchant`: o mesmo nome sem espaços ou cortado
+  no fim, ou as mesmas palavras em outra ordem; uma comparação mais solta errava metade).
+
+### 14.3 O Gemini (escolha do dono: plano gratuito, só os nomes)
+
+- **Quando:** depois de cada leitura dos cartões no cron (`/api/cron/cards`, `after()`), e só
+  quando sobra nome que o agrupamento automático não resolveu ou grupo formado ainda não conferido.
+- **O que vai:** só os nomes limpos das lojas do cartão (nenhum valor, data, cidade, cartão ou
+  Pix), sem nome com 3 dígitos seguidos (CPF, CNPJ, telefone); até 40 nomes para agrupar
+  (`groupingCandidates`: sem marca, sem decisão, nunca perguntados) e até 60 para conferir
+  (`groupMemberships`: os que a lista de marcas pôs num grupo, fora o que o dono decidiu e o já
+  conferido). Com eles, os grupos que já existem e as últimas 40 decisões do dono como exemplos:
+  é assim que ele "aprende" (o modelo não guarda nada entre chamadas).
+- **A resposta** (`groupingSchema`, `parseGrouping`): o grupo de cada nome (ou null) e as
+  divergências dos grupos conferidos, com o motivo. Só os nomes perguntados, cada um uma vez; um
+  grupo vazio, longo, sem letra ou igual ao próprio nome vira null. Grava PENDING (sugestão),
+  ALONE (visto, sozinho), CHECKED (conferido) ou FLAGGED (divergente, com o motivo), sem passar por
+  cima de decisão do dono. Nada é aplicado sem o dono: a sugestão espera, a divergência só avisa.
+- **Teste real (2026-11-28, sem gravar):** 427 lojas, 40 para agrupar e 60 para conferir, resposta
+  em 4,7 s no Flash-Lite; 5 sugestões (uma errada: RD Saúde em "Drogaria São Paulo", que é outra
+  rede, e por isso o dono valida) e nenhuma divergência.
+- Esta seção muda a regra "nenhum dado de cartão vai ao Gemini": vão os nomes das lojas, por
+  decisão do dono.
+

@@ -10,6 +10,7 @@ import {
   listCardRules,
   listCashFlowEntries,
   listCustomCategories,
+  listMerchantGroupRules,
 } from "./cash-flow-repo";
 
 /** O que o replay precisa, lido de uma vez: a tela e as actions usam o mesmo. */
@@ -24,14 +25,16 @@ export type CashFlowState = {
 };
 
 export async function loadCashFlowState(tenant: Tenant): Promise<CashFlowState> {
-  const [settings, entries, customCategories, dividends, ledger, rules] = await Promise.all([
-    findCashFlowSettings(tenant.portfolioId),
-    listCashFlowEntries(tenant.portfolioId),
-    listCustomCategories(tenant.portfolioId),
-    listDividendsOf(tenant),
-    listTransactionsOf(tenant),
-    listCardRules(tenant.portfolioId),
-  ]);
+  const [settings, entries, customCategories, dividends, ledger, rules, merchantRules] =
+    await Promise.all([
+      findCashFlowSettings(tenant.portfolioId),
+      listCashFlowEntries(tenant.portfolioId),
+      listCustomCategories(tenant.portfolioId),
+      listDividendsOf(tenant),
+      listTransactionsOf(tenant),
+      listCardRules(tenant.portfolioId),
+      listMerchantGroupRules(tenant.portfolioId),
+    ]);
   const cardData = settings ? await listCardDataOf(tenant, cardsSince(settings.startMonth)) : null;
   return {
     settings,
@@ -45,6 +48,7 @@ export async function loadCashFlowState(tenant: Tenant): Promise<CashFlowState> 
       bills: cardData?.bills ?? [],
       transactions: cardData?.transactions ?? [],
       rules,
+      merchantRules,
     },
   };
 }

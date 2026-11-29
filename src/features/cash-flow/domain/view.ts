@@ -34,6 +34,14 @@ import { fromCents, toCents } from "./money";
 import { budgetUse, dailyPacing, type Pacing } from "./pacing";
 import { freedomSummary, opportunityCost, type FreedomSummary } from "./ratios";
 import { recurringSuggestions, type RecurringSuggestion } from "./recurring";
+import {
+  groupBook,
+  groupSuggestions,
+  merchantCounts,
+  groupOfBase,
+  type MerchantGroupRule,
+  type MerchantSuggestion,
+} from "./merchant-groups";
 import { monthSpendItems, type SpendItem } from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
@@ -48,6 +56,8 @@ export type CardFlowInput = {
   bills: readonly CardBill[];
   transactions: readonly CardTransaction[];
   rules: readonly CardRule[];
+  /** As decisões de grupo das lojas (spec cartões §14). */
+  merchantRules?: readonly MerchantGroupRule[];
 };
 
 const NO_CARDS: CardFlowInput = {
@@ -93,6 +103,8 @@ export type ConfiguredCashFlowView = {
   history: HistoryPoint[];
   /** Os gastos do mês um a um, das mesmas fontes dos totais (lista da categoria e vilões). */
   spendItems: SpendItem[];
+  /** O agrupamento das compras do cartão (spec cartões §14). */
+  merchantGroups: MerchantGroupsView;
   /** Só no mês atual e com teto. */
   pacing: Pacing | null;
   budgetUse: number | null;
@@ -119,6 +131,13 @@ export type ConfiguredCashFlowView = {
   /** Com conta conectada: as saídas da conta corrente no mês (Pix e boletos, spec cartões §12). */
   bank: { amount: number; count: number; items: CardItemView[] } | null;
   cardSetup: { enabled: boolean; connections: CardConnectionView[] };
+};
+
+/** As junções que o dono aceitou, as sugestões para validar e as divergências do Gemini. */
+export type MerchantGroupsView = {
+  rules: Pick<MerchantGroupRule, "name" | "label" | "status">[];
+  suggestions: MerchantSuggestion[];
+  divergences: { name: string; label: string; reason: string }[];
 };
 
 export type CashFlowView = { configured: false; currentMonth: string } | ConfiguredCashFlowView;
@@ -209,6 +228,7 @@ export function buildCashFlowView(input: {
   });
   const monthBank = bank.filter((item) => monthKeyOfTradeDate(item.day) === month);
   const monthBills = bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month);
+  const book = groupBook(cards.merchantRules ?? []);
   const spent = spendingOf({
     entries,
     lines: [...cardPurchases.lines, ...monthBank],
@@ -248,7 +268,8 @@ export function buildCashFlowView(input: {
     categories: [...categories.values()],
     cashMonth,
     history: cashFlowHistory(months, month),
-    spendItems: monthSpendItems({ entries, bills: monthBills, bank: monthBank }),
+    spendItems: monthSpendItems({ entries, bills: monthBills, bank: monthBank, book }),
+    merchantGroups: merchantGroupsView(cards, book),
     pacing: isCurrent
       ? dailyPacing({
           budget: settings.monthlyBudget,
@@ -310,5 +331,32 @@ export function buildCashFlowView(input: {
         canRefresh: canRefresh(conn, input.now),
       })),
     },
+  };
+}
+
+/**
+ * O agrupamento para a tela: só as decisões aceitas vão para o navegador (o resto do histórico de
+ * decisões fica no servidor), as sugestões sobre as lojas que estão nos dados lidos e as
+ * divergências ainda válidas (a loja continua no grupo que o Gemini questionou).
+ */
+function merchantGroupsView(
+  cards: CardFlowInput,
+  book: ReturnType<typeof groupBook>,
+): MerchantGroupsView {
+  const rules = cards.merchantRules ?? [];
+  const counts = merchantCounts(
+    cards.transactions
+      .filter((tx) => tx.accountType !== "BANK" && (tx.kind === "CHARGE" || tx.kind === "REFUND"))
+      .map((tx) => tx.description),
+  );
+  return {
+    rules: rules
+      .filter((rule) => rule.status === "ACCEPTED")
+      .map(({ name, label, status }) => ({ name, label, status })),
+    suggestions: groupSuggestions({ counts, rules, book }),
+    divergences: rules
+      .filter((rule) => rule.status === "FLAGGED" && counts.has(rule.name))
+      .filter((rule) => groupOfBase(rule.name, book).label === rule.label)
+      .map((rule) => ({ name: rule.name, label: rule.label, reason: rule.reason ?? "" })),
   };
 }

@@ -12,6 +12,7 @@ import {
   todayTradeDate,
 } from "@/shared/lib/time";
 import { isCardCategory } from "./domain/card-categories";
+import { renameName } from "./domain/merchant-groups";
 import { PASS_THROUGH, PASS_THROUGH_PREPAID } from "./domain/pass-through";
 import { buildCategories, DEFAULT_CATEGORIES } from "./domain/categories";
 import { recurringSuggestions } from "./domain/recurring";
@@ -33,6 +34,7 @@ import {
   launchRecurringSchema,
   settingsInputSchema,
   turnoverInputSchema,
+  merchantGroupInputSchema,
 } from "./schemas";
 import {
   applyTurnoverAporte,
@@ -48,6 +50,8 @@ import {
   saveCashFlowSettings,
   updateCashFlowEntry,
   updateCustomCategory,
+  acceptMerchantGroup,
+  declineMerchantGroup,
 } from "./server/cash-flow-repo";
 import { loadCashFlowState } from "./server/cash-flow-state";
 
@@ -325,6 +329,41 @@ export const setCardCategoryAction = authActionClient
       },
       byMerchant ? tx.id : null,
     );
+    refresh();
+    return { ok: true as const };
+  });
+
+/**
+ * O agrupamento das compras (spec cartões §14): juntar uma loja a um grupo ou separá-la, recusar
+ * uma sugestão, ou renomear um grupo. Cada decisão vira regra e volta ao Gemini como exemplo.
+ */
+export const decideMerchantGroupAction = authActionClient
+  .metadata({ actionName: "decideMerchantGroup" })
+  .inputSchema(merchantGroupInputSchema)
+  .action(async ({ parsedInput, ctx }) => {
+    const { portfolioId } = ctx.tenant;
+    if (parsedInput.kind === "JOIN") {
+      await acceptMerchantGroup(
+        portfolioId,
+        parsedInput.name,
+        parsedInput.label,
+        parsedInput.source,
+      );
+    } else if (parsedInput.kind === "DECLINE") {
+      await declineMerchantGroup(
+        portfolioId,
+        parsedInput.name,
+        parsedInput.label,
+        parsedInput.source,
+      );
+    } else {
+      await acceptMerchantGroup(
+        portfolioId,
+        renameName(parsedInput.from),
+        parsedInput.label,
+        "OWNER",
+      );
+    }
     refresh();
     return { ok: true as const };
   });

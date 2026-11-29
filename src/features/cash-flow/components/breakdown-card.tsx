@@ -358,7 +358,7 @@ function CategoryDialog({
                 {items.length === 0 ? (
                   <p className="text-footnote text-muted-foreground">Nenhum gasto neste mês.</p>
                 ) : (
-                  <SpendItemList items={items} categories={categories} />
+                  <SpendItemList items={items} categories={categories} grouped />
                 )}
               </section>
 

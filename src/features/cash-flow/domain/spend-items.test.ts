@@ -107,7 +107,7 @@ describe("topVillains", () => {
     });
     const villains = topVillains({ items, categories, consumption: 255 });
     expect(villains.map((v) => [v.label, v.total, v.count])).toEqual([
-      ["IFOOD *PEDIDO", 135, 3],
+      ["iFood", 135, 3],
       ["Tênis", 120, 1],
     ]);
     expect(villains[0]!.share).toBeCloseTo(135 / 255);
@@ -133,8 +133,8 @@ describe("topVillains", () => {
     const others = Array.from({ length: 7 }, (_, index) =>
       item({
         id: `o${index}`,
-        merchantKey: `L${index}`,
-        description: `L${index}`,
+        merchantKey: `LOJA ${"ABCDEFG"[index]}`,
+        description: `LOJA ${"ABCDEFG"[index]}`,
         amount: 10 + index,
       }),
     );
@@ -145,7 +145,7 @@ describe("topVillains", () => {
     });
     const villains = topVillains({ items, categories, consumption: 0 });
     expect(villains).toHaveLength(5);
-    expect(villains[0]).toMatchObject({ label: "L6", share: null });
-    expect(villains.some((v) => v.merchant === "m:LOJA")).toBe(false);
+    expect(villains[0]).toMatchObject({ label: "Loja G", share: null });
+    expect(villains.some((v) => v.label === "iFood")).toBe(false);
   });
 });

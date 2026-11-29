@@ -10,11 +10,14 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/shared/ui/responsive-dialog";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
 import type { CardBillView, CardItemView } from "../domain/card-month";
+import { merchantGroup, type GroupBook } from "../domain/merchant-groups";
 import type { CategoryDef } from "../domain/types";
 import { CardCategoryDialog } from "./card-category-dialog";
 import { CategoryTile } from "./category-tile";
 import { billSubtitle } from "./format";
+import { MerchantGroupedList } from "./merchant-grouped-list";
 
 // Só usado dentro da lista de lançamentos (cliente): sem "use client" próprio.
 
@@ -47,11 +50,14 @@ export function CardBillDialog({
   open,
   onOpenChange,
   categories,
+  book,
 }: {
   bill: CardBillView | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: ReadonlyMap<string, CategoryDef>;
+  /** As decisões de grupo do dono: as compras da fatura ficam agrupadas por loja (§14). */
+  book: GroupBook;
 }) {
   if (!bill) return null;
   const nameOf = (key: string) => categories.get(key)?.name ?? "Outros gastos";
@@ -114,6 +120,7 @@ export function CardBillDialog({
             title={`Compras (${bill.items.length})`}
             items={bill.items}
             categories={categories}
+            book={book}
           />
         </ResponsiveDialogBody>
       </ResponsiveDialogContent>
@@ -121,73 +128,124 @@ export function CardBillDialog({
   );
 }
 
-/** As compras (ou saídas da conta), cada uma com a categoria para trocar. */
+type View = "grupos" | "data";
+
+/**
+ * As compras (ou saídas da conta), cada uma com a categoria para trocar. Com `book` (as compras do
+ * cartão), ficam agrupadas por loja, com a opção de ver por data (spec cartões §14).
+ */
 export function CardItemsList({
   title,
   items,
   categories,
+  book,
 }: {
   title: string;
   items: readonly CardItemView[];
   categories: ReadonlyMap<string, CategoryDef>;
+  book?: GroupBook;
 }) {
   const [editing, setEditing] = useState<CardItemView | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [view, setView] = useState<View>("grupos");
   const nameOf = (key: string) => categories.get(key)?.name ?? "Outros gastos";
+  const grouped = book !== undefined && view === "grupos";
+  // Os grupos que existem nesta lista: as opções de "Juntar com" na folha da compra.
+  const groupLabels = book
+    ? [...new Set(items.map((item) => merchantGroup(item.description, book).label))].sort((a, b) =>
+        a.localeCompare(b, "pt-BR"),
+      )
+    : [];
+  const row = (item: CardItemView) => {
+    const category = categories.get(item.category);
+    const refund = item.kind === "REFUND";
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setEditing(item);
+          setEditOpen(true);
+        }}
+        className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        {category ? <CategoryTile icon={category.icon} group={category.group} size="md" /> : null}
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate text-sm font-medium">{item.description}</span>
+          <span className="text-footnote text-muted-foreground">
+            {dayLabel.format(item.day)} · {nameOf(item.category)}
+            {item.installment ? ` · parcela ${item.installment}` : ""}
+            {refund ? " · estorno" : ""}
+            {item.passThrough ? " · repasse, fora dos gastos" : ""}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "font-medium tabular-nums",
+            refund && "text-gain",
+            item.passThrough && "text-muted-foreground line-through",
+          )}
+        >
+          <Sensitive>
+            {refund ? "+" : "−"}
+            {formatBRL(Math.abs(item.amount))}
+          </Sensitive>
+        </span>
+      </button>
+    );
+  };
   return (
     <section className="grid gap-1">
-      <h3 className="text-headline">{title}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-headline">{title}</h3>
+        {book ? (
+          <SegmentedControl
+            label="Ver as compras"
+            size="sm"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "grupos", label: "Por loja" },
+              { value: "data", label: "Por data" },
+            ]}
+          />
+        ) : null}
+      </div>
       <p className="text-footnote text-muted-foreground">
-        Toque numa linha para trocar a categoria.
+        {grouped
+          ? "As compras do mesmo lugar ficam juntas: toque na loja para abrir, e numa compra para trocar a categoria ou o grupo."
+          : "Toque numa linha para trocar a categoria."}
       </p>
-      <ul className="grid">
-        {items.map((item) => {
-          const category = categories.get(item.category);
-          const refund = item.kind === "REFUND";
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(item);
-                  setEditOpen(true);
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                {category ? (
-                  <CategoryTile icon={category.icon} group={category.group} size="md" />
-                ) : null}
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="truncate text-sm font-medium">{item.description}</span>
-                  <span className="text-footnote text-muted-foreground">
-                    {dayLabel.format(item.day)} · {nameOf(item.category)}
-                    {item.installment ? ` · parcela ${item.installment}` : ""}
-                    {refund ? " · estorno" : ""}
-                    {item.passThrough ? " · repasse, fora dos gastos" : ""}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "font-medium tabular-nums",
-                    refund && "text-gain",
-                    item.passThrough && "text-muted-foreground line-through",
-                  )}
-                >
-                  <Sensitive>
-                    {refund ? "+" : "−"}
-                    {formatBRL(Math.abs(item.amount))}
-                  </Sensitive>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {grouped ? (
+        <MerchantGroupedList
+          entries={items.map((item) => {
+            const group = merchantGroup(item.description, book);
+            return {
+              item,
+              key: group.key,
+              label: group.label,
+              category: item.category,
+              // O repasse aparece no grupo, mas não soma no total dele.
+              amount: item.passThrough ? 0 : item.amount,
+            };
+          })}
+          categories={categories}
+          itemKey={(item) => item.id}
+          renderItem={row}
+        />
+      ) : (
+        <ul className="grid">
+          {items.map((item) => (
+            <li key={item.id}>{row(item)}</li>
+          ))}
+        </ul>
+      )}
       <CardCategoryDialog
         item={editing}
         open={editOpen}
         onOpenChange={setEditOpen}
         categories={categories}
+        book={book}
+        groupLabels={groupLabels}
       />
     </section>
   );

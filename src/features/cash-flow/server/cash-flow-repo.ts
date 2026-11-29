@@ -4,6 +4,7 @@ import { connectMongo } from "@/shared/db/mongo";
 import type { CardRule } from "../domain/card-categories";
 import { CUSTOM_PREFIX } from "../domain/constants";
 import type { CategoryIconKey } from "../domain/icon-keys";
+import type { MerchantGroupRule, MerchantGroupSource } from "../domain/merchant-groups";
 import type {
   CashEntry,
   CashFlowSettings,
@@ -14,6 +15,7 @@ import type {
 import { CashFlowCardRuleModel } from "./card-rule.model";
 import { CashFlowCategoryModel, type CashFlowCategoryDoc } from "./category.model";
 import { CashFlowEntryModel, type CashFlowEntryDoc } from "./entry.model";
+import { CashFlowMerchantGroupModel } from "./merchant-group.model";
 import { CashFlowSettingsModel } from "./settings.model";
 
 // Toda função recebe o portfolioId explícito e o usa em TODOS os filtros. Editar e excluir filtram
@@ -250,4 +252,116 @@ export async function saveCardRule(
   if (rule.scope === "MERCHANT" && txId) {
     await CashFlowCardRuleModel.deleteOne({ portfolioId: owner, scope: "TX", key: txId });
   }
+}
+
+/** As decisões de grupo das lojas do cartão, da mais velha para a mais nova (spec cartões §14). */
+export async function listMerchantGroupRules(portfolioId: string): Promise<MerchantGroupRule[]> {
+  await connectMongo();
+  const docs = await CashFlowMerchantGroupModel.find({ portfolioId: toObjectId(portfolioId) })
+    .sort({ updatedAt: 1, _id: 1 })
+    .lean();
+  return docs.map((doc) => ({
+    name: doc.name,
+    label: doc.label ?? "",
+    status: doc.status,
+    source: doc.source,
+    reason: doc.reason ?? null,
+  }));
+}
+
+/** O dono juntou a loja ao grupo (ou renomeou o grupo): a decisão aceita anterior e a sugestão saem. */
+export async function acceptMerchantGroup(
+  portfolioId: string,
+  name: string,
+  label: string,
+  source: MerchantGroupSource,
+): Promise<void> {
+  await connectMongo();
+  const owner = toObjectId(portfolioId);
+  await CashFlowMerchantGroupModel.deleteMany({
+    portfolioId: owner,
+    name,
+    label: mongoose.trusted({ $ne: label }),
+    status: mongoose.trusted({ $in: ["ACCEPTED", "PENDING", "ALONE", "CHECKED", "FLAGGED"] }),
+  });
+  await CashFlowMerchantGroupModel.updateOne(
+    { portfolioId: owner, name, label },
+    { $set: { status: "ACCEPTED", source, reason: null } },
+    { upsert: true, runValidators: true },
+  );
+}
+
+/** O dono recusou juntar a loja ao grupo: a sugestão vira recusa e não volta. */
+export async function declineMerchantGroup(
+  portfolioId: string,
+  name: string,
+  label: string,
+  source: MerchantGroupSource,
+): Promise<void> {
+  await connectMongo();
+  await CashFlowMerchantGroupModel.updateOne(
+    { portfolioId: toObjectId(portfolioId), name, label },
+    { $set: { status: "DECLINED", source } },
+    { upsert: true, runValidators: true },
+  );
+}
+
+/**
+ * As respostas do Gemini: um grupo vira sugestão à espera; nenhum grupo marca o nome como visto.
+ * Nada passa por cima do que já existe para o nome (a decisão do dono ou uma recusa).
+ */
+export async function saveGeminiGroupAnswers(
+  portfolioId: string,
+  answers: readonly { name: string; label: string | null }[],
+): Promise<number> {
+  if (answers.length === 0) return 0;
+  await connectMongo();
+  const owner = toObjectId(portfolioId);
+  const result = await CashFlowMerchantGroupModel.bulkWrite(
+    answers.map((answer) => ({
+      updateOne: {
+        filter: { portfolioId: owner, name: answer.name, label: answer.label ?? "" },
+        update: {
+          $setOnInsert: {
+            status: answer.label === null ? ("ALONE" as const) : ("PENDING" as const),
+            source: "GEMINI" as const,
+          },
+        },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
+  return result.upsertedCount;
+}
+
+/** A conferência do Gemini nos grupos formados: cada nome conferido, certo ou divergente. */
+export async function saveGeminiGroupChecks(
+  portfolioId: string,
+  checks: readonly { name: string; label: string }[],
+  divergences: readonly { name: string; label: string; reason: string }[],
+): Promise<void> {
+  if (checks.length === 0) return;
+  await connectMongo();
+  const owner = toObjectId(portfolioId);
+  const flagged = new Map(divergences.map((item) => [`${item.name}→${item.label}`, item.reason]));
+  await CashFlowMerchantGroupModel.bulkWrite(
+    checks.map((check) => {
+      const reason = flagged.get(`${check.name}→${check.label}`);
+      return {
+        updateOne: {
+          filter: { portfolioId: owner, name: check.name, label: check.label },
+          update: {
+            $setOnInsert: {
+              status: reason === undefined ? ("CHECKED" as const) : ("FLAGGED" as const),
+              source: "GEMINI" as const,
+              reason: reason ?? null,
+            },
+          },
+          upsert: true,
+        },
+      };
+    }),
+    { ordered: false },
+  );
 }

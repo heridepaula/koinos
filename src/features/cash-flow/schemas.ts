@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CATEGORY_GROUPS, CUSTOM_GROUPS } from "./domain/categories";
 import { AMOUNT_MAX, CATEGORY_NAME_MAX, DESCRIPTION_MAX, MONTH_KEY } from "./domain/constants";
 import { CATEGORY_ICON_KEYS } from "./domain/icon-keys";
+import { GROUP_LABEL_MAX } from "./domain/merchant-groups";
 import { fromCents, toCents } from "./domain/money";
 
 // As entradas das actions do fluxo de caixa. O que depende do banco ou da data de hoje (categoria
@@ -118,3 +119,36 @@ export const cardCategoryInputSchema = z.object({
   /** Repasse (§13): a compra foi para outra pessoa, que devolveu, e o valor foi adiantado. */
   passThrough: z.boolean().optional(),
 });
+
+/** O nome limpo de uma loja do cartão (maiúsculo, sem acento), como `merchantBase` devolve. */
+const merchantNameSchema = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[^\p{Ll}]+$/u, "Loja inválida");
+
+const groupLabelSchema = z
+  .string()
+  .trim()
+  .min(1, "Dê um nome ao grupo")
+  .max(GROUP_LABEL_MAX, `Até ${GROUP_LABEL_MAX} letras`);
+
+/**
+ * Uma decisão sobre o agrupamento das compras (spec cartões §14): juntar a loja a um grupo (ou
+ * separá-la, com o próprio nome), recusar uma sugestão, ou renomear um grupo inteiro.
+ */
+export const merchantGroupInputSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("JOIN"),
+    name: merchantNameSchema,
+    label: groupLabelSchema,
+    source: z.enum(["OWNER", "SIMILAR", "GEMINI"]).default("OWNER"),
+  }),
+  z.object({
+    kind: z.literal("DECLINE"),
+    name: merchantNameSchema,
+    label: groupLabelSchema,
+    source: z.enum(["SIMILAR", "GEMINI"]),
+  }),
+  z.object({ kind: z.literal("RENAME"), from: groupLabelSchema, label: groupLabelSchema }),
+]);

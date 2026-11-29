@@ -56,3 +56,4 @@ export { refreshMarketIndices, type IndicesSummary } from "./server/market-indic
 export { refreshWeekSummaries, type WeekSummaryRun } from "./server/week-summary-service";
 export { getWeekSummary } from "./server/week-summary-read";
 export { getAssetPulse, type AssetPulse } from "./server/asset-pulse";
+export { generateGeminiJson } from "./server/gemini-json";

@@ -4,6 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import type { SpendItem, SpendSource } from "../domain/spend-items";
 import type { CategoryDef } from "../domain/types";
 import { CategoryTile } from "./category-tile";
+import { MerchantGroupedList } from "./merchant-grouped-list";
 
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -27,11 +28,32 @@ export function SpendItemList({
   items,
   categories,
   withCategory = false,
+  grouped = false,
 }: {
   items: readonly SpendItem[];
   categories: ReadonlyMap<string, CategoryDef>;
   withCategory?: boolean;
+  /** Junta os gastos da mesma loja numa linha que abre (spec cartões §14). */
+  grouped?: boolean;
 }) {
+  if (grouped) {
+    return (
+      <MerchantGroupedList
+        entries={items.map((item) => ({
+          item,
+          key: item.merchant,
+          label: item.merchantLabel || (categories.get(item.category)?.name ?? "Sem descrição"),
+          category: item.category,
+          amount: item.amount,
+        }))}
+        categories={categories}
+        itemKey={(item) => item.id}
+        renderItem={(item) => (
+          <SpendItemList items={[item]} categories={categories} withCategory={withCategory} />
+        )}
+      />
+    );
+  }
   return (
     <ul className="grid gap-1">
       {items.map((item) => {

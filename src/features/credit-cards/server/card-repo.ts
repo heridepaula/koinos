@@ -55,6 +55,30 @@ export async function listAllConnections(): Promise<{ portfolioId: string; itemI
   return docs.map((doc) => ({ portfolioId: doc.portfolioId.toString(), itemId: doc.itemId }));
 }
 
+/** As carteiras com cartão conectado: só para o cron. */
+export async function listConnectedPortfolios(): Promise<string[]> {
+  const connections = await listAllConnections();
+  return [...new Set(connections.map((connection) => connection.portfolioId))];
+}
+
+/**
+ * As descrições das compras e estornos do cartão desde `since`, uma por transação (para contar):
+ * o agrupamento das compras lê só isso (spec §14). Nunca a conta corrente.
+ */
+export async function listCardDescriptions(portfolioId: string, since: Date): Promise<string[]> {
+  await connectMongo();
+  const docs = await CardTransactionModel.find(
+    {
+      portfolioId: toObjectId(portfolioId),
+      accountType: mongoose.trusted({ $ne: "BANK" }),
+      kind: mongoose.trusted({ $in: ["CHARGE", "REFUND"] }),
+      date: mongoose.trusted({ $gte: since }),
+    },
+    { description: 1 },
+  ).lean();
+  return docs.map((doc) => doc.description);
+}
+
 export async function countConnections(): Promise<number> {
   await connectMongo();
   return CardConnectionModel.countDocuments({});

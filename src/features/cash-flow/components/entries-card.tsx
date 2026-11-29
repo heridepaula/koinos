@@ -26,6 +26,7 @@ import { launchRecurringAction } from "../actions";
 import { newEntryDate } from "../domain/calendar";
 import { B3_CATEGORY } from "../domain/categories";
 import type { CardBillView } from "../domain/card-month";
+import { groupBook } from "../domain/merchant-groups";
 import type { CashEntry, CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { BankOutflowsDialog, CardBillDialog } from "./card-bill-dialog";
@@ -77,7 +78,15 @@ export function EntriesCard({
 }: {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "isCurrent" | "entries" | "categories" | "b3" | "suggestions" | "cards" | "bank"
+    | "month"
+    | "isCurrent"
+    | "entries"
+    | "categories"
+    | "b3"
+    | "suggestions"
+    | "cards"
+    | "bank"
+    | "merchantGroups"
   >;
 }) {
   const categories = useMemo(
@@ -87,7 +96,10 @@ export function EntriesCard({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CashEntry | null>(null);
   const [newDate, setNewDate] = useState("");
-  const [bill, setBill] = useState<CardBillView | null>(null);
+  // Pelo id: depois de trocar uma categoria ou um grupo, a folha lê a fatura nova.
+  const [billId, setBillId] = useState<string | null>(null);
+  const bill: CardBillView | null = view.cards.bills.find((item) => item.id === billId) ?? null;
+  const book = useMemo(() => groupBook(view.merchantGroups.rules), [view.merchantGroups.rules]);
   const [billOpen, setBillOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
   const openNew = () => {
@@ -165,7 +177,7 @@ export function EntriesCard({
             key={item.id}
             type="button"
             onClick={() => {
-              setBill(item);
+              setBillId(item.id);
               setBillOpen(true);
             }}
             className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -296,6 +308,7 @@ export function EntriesCard({
         open={billOpen}
         onOpenChange={setBillOpen}
         categories={categories}
+        book={book}
       />
       <EntryDialog
         open={open}

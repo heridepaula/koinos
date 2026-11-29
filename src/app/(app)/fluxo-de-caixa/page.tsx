@@ -7,6 +7,7 @@ import {
   CashFlowSummaryCards,
   EntriesCard,
   HeroCard,
+  MerchantReview,
   SettingsDialog,
   TurnoverCard,
   VillainsCard,
@@ -56,6 +57,8 @@ async function CashFlowContent({
       {view.turnover ? (
         <TurnoverCard turnover={view.turnover} yieldSource={view.yieldSource} />
       ) : null}
+      {/* O alerta do agrupamento das compras: divergências do Gemini e sugestões (§14). */}
+      <MerchantReview groups={view.merchantGroups} />
       {/* Só o que cada card usa vai para o navegador. */}
       <HeroCard
         view={{
@@ -101,6 +104,7 @@ async function CashFlowContent({
           suggestions: view.suggestions,
           cards: view.cards,
           bank: view.bank,
+          merchantGroups: view.merchantGroups,
         }}
       />
     </div>
