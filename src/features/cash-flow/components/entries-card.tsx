@@ -174,6 +174,20 @@ export function EntriesCard({
             <span className="grid min-w-0 flex-1 gap-0.5">
               <span className="truncate text-sm font-medium">Fatura {item.card}</span>
               <span className="text-footnote text-muted-foreground">{billSubtitle(item)}</span>
+              {/* O adiantado durante o ciclo, como o app do banco mostra: o total a pagar é menor
+                  por ele, mas as compras contam no gasto da fatura. */}
+              {item.paidBefore > 0 ? (
+                <span className="text-footnote text-muted-foreground">
+                  <Sensitive>{formatBRL(item.paidBefore)}</Sensitive> adiantados
+                  {item.passThrough > 0 ? (
+                    <>
+                      {" "}
+                      (<Sensitive>{formatBRL(item.passThrough)}</Sensitive> de repasse)
+                    </>
+                  ) : null}{" "}
+                  · a pagar <Sensitive>{formatBRL(item.totalAmount)}</Sensitive>
+                </span>
+              ) : null}
             </span>
             <Amount entry={{ direction: "OUT", amount: item.spending }} />
             <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
