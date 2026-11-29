@@ -1,6 +1,6 @@
 ---
 name: design-committee
-description: Executa um comitê de validação de layout e UX numa tela do Koinos, em 3 a 5 rodadas que intercalam o Claude in Chrome (pré-avaliação visual e validação da versão final de cada rodada) com o Claude Code (debate das personas e edição dos componentes). Personas de design (Jony Ive, Susan Kare, Craig Federighi, Dieter Rams), de finanças (Primo Rico, Nathalia Arcuri, Tiago Reis) e Steve Jobs como decisor com veto. Use sempre que o dono pedir para revisar, criticar, redesenhar, simplificar ou validar o layout, a hierarquia visual ou a UX de uma página do Koinos (Fluxo de caixa, Dashboard, Proventos, Carteira Alvo, Recomendações…), quando falar em "comitê", "rodadas", "Jobs", "poluição visual", "regra dos 3 segundos" ou "hero card", mesmo sem citar a skill. Não serve para fórmulas de aporte (essas vão ao conselho-investidores).
+description: Executa um comitê de validação de layout e UX numa tela do Koinos, em 3 a 5 rodadas que intercalam o Claude in Chrome (pré-avaliação visual e validação da versão final de cada rodada) com o Claude Code (debate das personas e edição dos componentes). Personas de design (Jony Ive, Susan Kare, Craig Federighi, Dieter Rams, Ken Segall nos textos da interface), de produto e finanças (Primo Rico, Nathalia Arcuri, Tiago Reis, Gustavo Cerbasi na linguagem financeira para leigos) e Steve Jobs como decisor com veto. Use sempre que o dono pedir para revisar, criticar, redesenhar, simplificar ou validar o layout, a hierarquia visual ou a UX de uma página do Koinos (Fluxo de caixa, Dashboard, Proventos, Carteira Alvo, Recomendações…), quando falar em "comitê", "rodadas", "Jobs", "poluição visual", "regra dos 3 segundos", "hero card", textos, rótulos ou microcopy confusos, mesmo sem citar a skill. Não serve para fórmulas de aporte (essas vão ao conselho-investidores).
 ---
 
 # 🎨 Comitê de Validação de Layout & UX (Koinos)
@@ -25,16 +25,18 @@ com evidência (um screenshot ou `arquivo:linha`), não com adjetivos.
 2. **Susan Kare:** Iconografia clara, affordance visual, comunicação gráfica intuitiva e simplicidade visual imediata.
 3. **Craig Federighi:** Fluidez, animações sutis, consistência do ecossistema, hierarquia de navegação e micro-interações.
 4. **Dieter Rams:** Os 10 princípios do bom design (_"less, but better"_), utilidade, honestidade visual e ausência de ruído.
+5. **Ken Segall:** Os textos da interface (títulos, rótulos, botões, notas, estados vazios), na linha do _Insanely Simple_ que ele viveu com Jobs na NeXT e na Apple: uma ideia por frase, rótulos de 1 a 3 palavras, a palavra comum no lugar do jargão, nada que repita o que a tela já mostra e o detalhe técnico no ⓘ. Mede pelo número de palavras que saem, não pelas que entram.
 
 ### 💰 Time de Produto & Conhecimento Financeiro
 
-5. **Primo Rico (Thiago Nigro):** Capacidade de aporte, clareza do saldo residual, acompanhamento de acúmulo de patrimônio e metas financeiras.
-6. **Nathalia Arcuri:** Controle prático do dinheiro, identificação de ralo de gastos, clareza verde/vermelho em 3 segundos e usabilidade sem atrito.
-7. **Tiago Reis:** Precisão métrica de dados de investimentos, proventos, diversificação e separação clara entre classes de ativos.
+6. **Primo Rico (Thiago Nigro):** Capacidade de aporte, clareza do saldo residual, acompanhamento de acúmulo de patrimônio e metas financeiras.
+7. **Nathalia Arcuri:** Controle prático do dinheiro, identificação de ralo de gastos, clareza verde/vermelho em 3 segundos e usabilidade sem atrito.
+8. **Tiago Reis:** Precisão métrica de dados de investimentos, proventos, diversificação e separação clara entre classes de ativos.
+9. **Gustavo Cerbasi:** O conceito financeiro explicado para quem não é do meio, como nos livros dele: cada número da tela responde a uma pergunta do dia a dia ("quanto sobrou?", "dá para investir?", "quanto tempo a reserva aguenta?"), o termo técnico só aparece com o sentido ao lado ou no glossário, e a tela diz o que fazer com o número. Cuida do conteúdo do produto; a forma da frase é do Segall.
 
 ### 👑 Decisor Final
 
-8. **Steve Jobs:** O árbitro supremo. Rigoroso, obcecado pela experiência do usuário, focado na simplicidade radical e encantamento. Possui poder de veto, aprovação ou rejeição de qualquer proposta apresentada pelas outras personas.
+10. **Steve Jobs:** O árbitro supremo. Rigoroso, obcecado pela experiência do usuário, focado na simplicidade radical e encantamento. Possui poder de veto, aprovação ou rejeição de qualquer proposta apresentada pelas outras personas.
 
 ---
 
@@ -79,6 +81,7 @@ confirmou (ou desmentiu).
 - **Step 2 (Code - Refatoração):**
   - **Jony Ive & Dieter Rams:** Apontam e removem conteúdos secundários da tela principal, migrando-os para modais, drawers ou subtelas.
   - **Susan Kare & Craig Federighi:** Reorganizam ícones, alinhamento de grids e hierarquia no Tailwind CSS.
+  - **Ken Segall:** Passa o Simple Stick nos textos que sobraram: corta palavras, troca jargão por palavra comum e junta notas que dizem a mesma coisa. Lista antes e depois de cada texto mudado.
 - **Step 3 (Chrome - Versão Final Rodada 2):** Recarregue o navegador e valide visualmente se o layout ficou mais limpo, leve e respirável antes de avançar.
 
 ### 📌 Rodada 3: Validação do Valor Financeiro e UX Prática
@@ -87,12 +90,14 @@ confirmou (ou desmentiu).
 - **Step 2 (Code - Ajustes de UX Financeira):**
   - **Primo Rico & Nathalia Arcuri:** Reorganizam a Hero Section no topo para garantir a regra dos 3 segundos (entradas x saídas x sobra líquida).
   - **Tiago Reis:** Garante a legibilidade visual exata de gráficos, proventos e alocação de carteira.
+  - **Gustavo Cerbasi:** Confere se um leigo entende cada número sem abrir o ⓘ: qual pergunta ele responde, se o nome do conceito é o que a pessoa usaria e se a tela sugere o próximo passo. O que exige explicação longa vai para o glossário ou o ⓘ, não para a tela.
 - **Step 3 (Chrome - Versão Final Rodada 3):** Verifique no navegador se o impacto financeiro está claro, direto ao ponto e sem ruídos desnecessários. Confira os números da tela contra o domínio: um card bonito com a conta errada é pior que o feio.
 
 ### 📌 Rodada 4: Julgamento e Veto de Steve Jobs
 
 - **Step 1 (Chrome - Pré-Avaliação):** Steve Jobs faz a inspeção da tela renderizada no Chrome com o olhar rigoroso do usuário final.
 - **Step 2 (Code - Deliberação):**
+  - Antes do parecer, Segall e Cerbasi fazem a leitura final dos textos em voz de leigo: o que ainda soa técnico ou longo vai ao Jobs como proposta de corte.
   - Steve Jobs emite parecer severo com feedbacks positivos e negativos.
   - Exige cortes adicionais, veta propostas burocráticas ou aprova o caminho tomado. Caso não esteja perfeito, exige rodada adicional de ajustes no código.
 - **Step 3 (Chrome - Versão Final Rodada 4):** Valide no navegador se os refinamentos exigidos por Steve Jobs atingiram o nível de encantamento desejado.
@@ -104,6 +109,7 @@ Após a aprovação final de Steve Jobs, execute a última validação no **Clau
 - 🔴 **Removido / Migrado:** Conteúdos que saíram da página principal e foram para modais/drawers.
 - 🟡 **Redesign & Grids:** Nova estrutura visual de Spacing, Layout e Tipografia em Tailwind CSS.
 - 🟢 **Encantamento & UX:** Destaques visuais, clareza métrica e micro-interações integradas.
+- ✍️ **Textos:** O antes e depois dos textos que mudaram (Segall) e os conceitos que ganharam explicação ou saíram para o glossário (Cerbasi).
 - 📋 **Checklist Tático de Código:** Lista de tarefas em markdown (`- [ ]`) finalizada nos componentes do Koinos, marcando o que já foi feito e o que ficou.
 
 Com 3 rodadas, junte a 4 e a 5 na 3 (Jobs julga e consolida). Pare antes de 5 se Jobs aprovar sem
