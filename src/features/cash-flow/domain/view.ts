@@ -34,6 +34,7 @@ import { fromCents, toCents } from "./money";
 import { budgetUse, dailyPacing, type Pacing } from "./pacing";
 import { freedomSummary, opportunityCost, type FreedomSummary } from "./ratios";
 import { recurringSuggestions, type RecurringSuggestion } from "./recurring";
+import { monthSpendItems, type SpendItem } from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
@@ -90,6 +91,8 @@ export type ConfiguredCashFlowView = {
   cashMonth: CashMonth;
   /** Os até 12 meses do controle até o visto, do mais velho ao mais novo (tendência e comparação). */
   history: HistoryPoint[];
+  /** Os gastos do mês um a um, das mesmas fontes dos totais (lista da categoria e vilões). */
+  spendItems: SpendItem[];
   /** Só no mês atual e com teto. */
   pacing: Pacing | null;
   budgetUse: number | null;
@@ -205,6 +208,7 @@ export function buildCashFlowView(input: {
     categories,
   });
   const monthBank = bank.filter((item) => monthKeyOfTradeDate(item.day) === month);
+  const monthBills = bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month);
   const spent = spendingOf({
     entries,
     lines: [...cardPurchases.lines, ...monthBank],
@@ -244,6 +248,7 @@ export function buildCashFlowView(input: {
     categories: [...categories.values()],
     cashMonth,
     history: cashFlowHistory(months, month),
+    spendItems: monthSpendItems({ entries, bills: monthBills, bank: monthBank }),
     pacing: isCurrent
       ? dailyPacing({
           budget: settings.monthlyBudget,
@@ -282,7 +287,7 @@ export function buildCashFlowView(input: {
       input.monthlyYield === null && (cashMonth.carryIn > 0 || pending?.kind === "SURPLUS"),
     spending: { consumption: spent.consumption, fixed: spent.fixed },
     cards: {
-      bills: bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month),
+      bills: monthBills,
       purchases: connected ? { amount: cardPurchases.amount, count: cardPurchases.count } : null,
     },
     bank: connected

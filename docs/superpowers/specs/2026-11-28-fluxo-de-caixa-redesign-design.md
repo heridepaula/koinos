@@ -73,3 +73,21 @@ das partes. Quando o mês usou mais do que entrou, a diferença aparece à parte
 Cores: topo teal, ritmo roxo, poupança índigo, proventos verde; reserva laranja só no detalhe. A
 barra de destino usa `--chart-2` (gastos), `--chart-1` (investido, a cor dos aportes), `--chart-7`
 (reserva) e `--chart-3` (ficou na conta).
+
+## 5. Os gastos um a um e os maiores vilões (pedido do dono, 2026-11-28)
+
+"Ao clicar em uma categoria, ele deve retornar os gastos daquela categoria" e "uma sessão de maiores
+vilões do mês".
+
+- **`monthSpendItems`** (`domain/spend-items.ts`, `view.spendItems`): os gastos do mês um a um, das
+  mesmas fontes que somam os totais por categoria: as saídas lançadas à mão, as compras e os estornos
+  das faturas que fecharam no mês, o que a fatura cobrou sem detalhar (em Outros gastos) e os Pix e
+  boletos da conta. As compras da fatura ainda aberta ficam de fora, como no saldo. Assim a lista de
+  uma categoria fecha com o total dela.
+- **Detalhe da categoria:** o valor, a lista dos gastos do maior para o menor (dia, de onde veio, a
+  parcela, o estorno em verde), depois os 6 meses.
+- **Maiores vilões do mês** (`topVillains`, `VillainsCard`, logo depois de "Para onde foi"): os 5
+  estabelecimentos que mais pesaram no consumo (essencial e estilo de vida), com as compras do mesmo
+  lugar somadas (`merchantKey` do cartão e da conta; a descrição, ou a categoria sem ela, no
+  lançamento à mão), os estornos descontando, com a quantidade de gastos e a parte no consumo do mês.
+  Cada linha abre os gastos dela. Sem gasto, o card não aparece.

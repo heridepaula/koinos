@@ -9,6 +9,7 @@ import {
   HeroCard,
   SettingsDialog,
   TurnoverCard,
+  VillainsCard,
 } from "@/features/cash-flow/ui";
 import { MonthPicker } from "@/features/portfolio/ui";
 import { PageHeader } from "@/shared/components/page-header";
@@ -78,7 +79,16 @@ async function CashFlowContent({
           categories: view.categories,
           ledgerCheck: view.ledgerCheck,
           history: view.history,
-          entries: view.entries,
+          spendItems: view.spendItems,
+        }}
+      />
+      <VillainsCard
+        view={{
+          month: view.month,
+          isCurrent: view.isCurrent,
+          categories: view.categories,
+          cashMonth: view.cashMonth,
+          spendItems: view.spendItems,
         }}
       />
       <EntriesCard

@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Sensitive } from "@/shared/components/sensitive";
-import { formatBRL, formatMonth, formatPercent, formatTradeDate } from "@/shared/lib/format";
+import { formatBRL, formatMonth, formatPercent } from "@/shared/lib/format";
 import { addMonths } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -38,10 +38,12 @@ import {
   WEALTH_GROUPS,
   type CategoryDelta,
 } from "../domain/insights";
-import type { CashEntry, CategoryDef, Direction } from "../domain/types";
+import { itemsOfCategory } from "../domain/spend-items";
+import type { CategoryDef, Direction } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
 import { InfoButton } from "./info-button";
+import { SpendItemList } from "./spend-item-list";
 
 type LedgerCheck = ConfiguredCashFlowView["ledgerCheck"];
 
@@ -84,7 +86,7 @@ function SpendDelta({ delta }: { delta: number | null }) {
 type Props = {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "entries"
+    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "spendItems"
   >;
 };
 
@@ -222,6 +224,7 @@ export function BreakdownCard({ view }: Props) {
         view={view}
         item={detail}
         category={detail ? categories.get(detail.key) : undefined}
+        categories={categories}
         open={detailOpen}
         onOpenChange={setDetailOpen}
       />
@@ -314,9 +317,11 @@ function CategoryDialog({
   view,
   item,
   category,
+  categories,
   open,
   onOpenChange,
 }: Props & {
+  categories: ReadonlyMap<string, CategoryDef>;
   item: CategoryDelta | null;
   category: CategoryDef | undefined;
   open: boolean;
@@ -324,13 +329,10 @@ function CategoryDialog({
 }) {
   const series = item ? categorySeries(view.history.slice(-6), item.key) : [];
   const highest = Math.max(0, ...series.map((point) => point.amount));
-  const entries: CashEntry[] = item
-    ? view.entries.filter((entry) => entry.category === item.key)
-    : [];
-  const entriesSum = entries.reduce((sum, entry) => sum + entry.amount, 0);
+  const items = item ? itemsOfCategory(view.spendItems, item.key) : [];
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-      <ResponsiveDialogContent className="sm:max-w-md">
+      <ResponsiveDialogContent className="sm:max-w-lg">
         {item && category ? (
           <>
             <ResponsiveDialogHeader>
@@ -347,6 +349,18 @@ function CategoryDialog({
                 <span className="text-title-1 tabular-nums">{money(item.amount)}</span>
                 <SpendDelta delta={item.delta} />
               </div>
+
+              {/* O que foi gasto, um a um: as mesmas fontes que somam o total da categoria. */}
+              <section className="grid gap-1">
+                <h3 className="text-footnote font-medium text-muted-foreground">
+                  {items.length === 1 ? "1 gasto" : `${items.length} gastos`}, do maior para o menor
+                </h3>
+                {items.length === 0 ? (
+                  <p className="text-footnote text-muted-foreground">Nenhum gasto neste mês.</p>
+                ) : (
+                  <SpendItemList items={items} categories={categories} />
+                )}
+              </section>
 
               {series.length > 1 ? (
                 <section className="grid gap-2">
@@ -387,36 +401,6 @@ function CategoryDialog({
                   {ledgerText(view.ledgerCheck)}.
                 </p>
               ) : null}
-
-              <section className="grid gap-2">
-                <h3 className="text-footnote font-medium text-muted-foreground">
-                  Lançamentos do mês
-                </h3>
-                {entries.length === 0 ? (
-                  <p className="text-footnote text-muted-foreground">
-                    Nenhum lançamento à mão: o valor veio do cartão ou da conta.
-                  </p>
-                ) : (
-                  <ul className="grid gap-1">
-                    {entries.map((entry) => (
-                      <li key={entry.id} className="flex items-center gap-3 text-sm">
-                        <span className="w-12 shrink-0 text-footnote text-muted-foreground tabular-nums">
-                          {formatTradeDate(entry.date).slice(0, 5)}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {entry.description ?? category.name}
-                        </span>
-                        <span className="font-medium tabular-nums">{money(entry.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {entries.length > 0 && Math.abs(entriesSum - item.amount) >= 0.005 ? (
-                  <p className="text-footnote text-muted-foreground">
-                    O resto veio do cartão ou dos Pix e boletos da conta.
-                  </p>
-                ) : null}
-              </section>
             </ResponsiveDialogBody>
           </>
         ) : null}
