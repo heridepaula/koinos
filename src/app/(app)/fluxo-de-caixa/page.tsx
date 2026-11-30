@@ -66,7 +66,7 @@ async function CashFlowContent({
         {header}
         <ForecastMonth
           forecast={forecastMonth}
-          freedom={view.freedom}
+          forecasts={view.forecasts}
           categories={view.categories}
           merchantGroups={view.merchantGroups}
         />

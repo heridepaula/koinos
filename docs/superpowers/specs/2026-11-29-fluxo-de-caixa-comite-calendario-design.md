@@ -65,7 +65,25 @@ mês. `view.daily` vai até hoje no mês aberto. `monthPurchases` passou a devol
 | Componente novo no app | Só o calendário é novo | Federighi |
 | "Teto" | "do que entrou" | o termo do spec antigo |
 
-## 5. Pendente
+## 5. Os meses de previsão (segundo comitê, mesmo dia)
 
-- Os meses de previsão (`ForecastMonth`) só ganharam o seletor novo: o topo deles ("Deve sobrar
-  para investir", a barra e os cards) ainda é o antigo, e não há calendário num mês futuro.
+Escolha do dono entre dois conceitos ("frase + escada" e "só frase e lista"): o topo de
+`ForecastMonth` segue o do mês atual.
+
+- **A frase:** "Pode gastar R$ X por dia." (o livre previsto pelos dias do mês; âmbar com mais de 80%
+  comprometido), "Vai faltar R$ X." ou "Nada previsto para entrar.". Embaixo, o comprometido contra o
+  que deve entrar, com o ⓘ guardando as cinco linhas (proventos previstos, média e anunciados,
+  entradas fixas, parcelas e saídas fixas) e como a previsão é feita.
+- **O aviso do salário** numa linha: "O salário não está na previsão: marque-o como "repete todo
+  mês" ao lançar."
+- **A escada das parcelas** (`InstallmentSteps`, conceito da Kare): um degrau por mês de previsão
+  com as parcelas da fatura dele, o mês na tela destacado; cada degrau leva ao mês. O calendário de
+  vencimentos foi descartado: as parcelas não têm dia, caem todas na fatura.
+- **O encantamento:** a frase do alívio, de `installmentRelief` (o primeiro mês em que as parcelas
+  caem pela metade ou mais): "Em fev. de 27, caem para R$ 649,58: R$ 2.572,27 a menos por mês.".
+- Saíram o número grande com o selo, a barra de entradas e saídas, os três cards (ritmo, poupança e
+  proventos previstos) e a lista aberta: "Lançamentos previstos" diz quantos fixos e faturas há e
+  abre em "Conferir".
+
+No iPhone os degraus têm uns 27 px de largura (11 meses em 390 px): abaixo dos 44 px de toque, mas a
+grade de meses do título continua sendo o caminho principal para trocar de mês.

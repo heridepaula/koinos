@@ -1,68 +1,46 @@
 "use client";
 
-import {
-  CalendarClockIcon,
-  ChevronDownIcon,
-  FlagIcon,
-  GaugeIcon,
-  PiggyBankIcon,
-  WalletIcon,
-} from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { MetricCard, StatList, StatRow } from "@/shared/components/metric";
+import { Disclosure } from "@/shared/components/disclosure";
+import { StatList, StatRow } from "@/shared/components/metric";
 import { Sensitive } from "@/shared/components/sensitive";
 import { formatBRL, formatMonth, formatPercent } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import type { ForecastMonthView, RecurringItem } from "../domain/forecast";
-import type { HealthTone } from "../domain/insights";
-import type { InstallmentItem } from "../domain/installments";
+import { installmentRelief, type InstallmentItem } from "../domain/installments";
 import { groupBook, merchantGroup } from "../domain/merchant-groups";
-import type { FreedomSummary } from "../domain/ratios";
 import type { CategoryDef } from "../domain/types";
 import type { MerchantGroupsView } from "../domain/view";
 import { CategoryTile } from "./category-tile";
-import { FlowBar } from "./destination-bar";
-import { ratioText } from "./format";
 import { InfoButton } from "./info-button";
 import { MerchantGroupedList } from "./merchant-grouped-list";
-import { ToneChip } from "./tone-chip";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
-const signed = (value: number) => (
-  <span className={cn(value < 0 && "text-loss")}>{money(value)}</span>
-);
 
-/** O semáforo da previsão: falta, aperto (mais de 80% comprometido) ou verde. */
-function forecastHealth(forecast: ForecastMonthView): { tone: HealthTone; label: string } {
-  if (forecast.free < 0) return { tone: "loss", label: "O comprometido passa das entradas" };
-  if (forecast.share !== null && forecast.share > 0.8) {
-    return { tone: "warn", label: "Mais de 80% já comprometido" };
-  }
-  return { tone: "gain", label: "No verde pela previsão" };
-}
+const SHORT = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
+const monthShort = (key: string) => {
+  const [year, month] = key.split("-").map(Number);
+  return SHORT.format(new Date(Date.UTC(year!, month! - 1, 1))).replace(".", "");
+};
 
 /**
- * Um mês futuro na mesma tela dos outros (spec 2026-11-29-parcelas-a-vencer §3.1, escolhas do dono):
- * o topo com o que deve sobrar, os três cards de apoio, para onde vai e os lançamentos previstos.
- * Entradas: os proventos previstos e as entradas fixas; saídas: as parcelas e as saídas fixas. O
- * que não é previsível fica de fora, e a tela diz isso.
+ * Um mês futuro (spec 2026-11-29-parcelas-a-vencer §3.1; comitê de 2026-11-29): a mesma frase do mês
+ * atual (quanto vai dar para gastar por dia), a escada das parcelas nos meses seguintes com o mês em
+ * que elas caem, para onde vai e os lançamentos previstos, fechados. Entradas: os proventos previstos
+ * e as entradas fixas; saídas: as parcelas e as saídas fixas. O que não é previsível fica de fora.
  */
 export function ForecastMonth({
   forecast,
-  freedom,
+  forecasts,
   categories: list,
   merchantGroups,
 }: {
   forecast: ForecastMonthView;
-  freedom: FreedomSummary;
+  /** Todos os meses de previsão, do mais próximo ao mais distante: a escada. */
+  forecasts: readonly ForecastMonthView[];
   categories: readonly CategoryDef[];
   merchantGroups: MerchantGroupsView;
 }) {
@@ -71,17 +49,8 @@ export function ForecastMonth({
     [list],
   );
   const book = useMemo(() => groupBook(merchantGroups.rules), [merchantGroups.rules]);
-  const health = forecastHealth(forecast);
   const label = formatMonth(forecast.month);
   const nameOf = (key: string) => categories.get(key)?.name ?? "Outros";
-  const savings = forecast.inflows > 0 ? forecast.free / forecast.inflows : null;
-  // A janela dos índices: os meses fechados ou, sem nenhum, o mês atual (como nos outros meses).
-  const windowLabel = freedom.usesMonth
-    ? "o mês atual"
-    : freedom.windowMonths === 1
-      ? "1 mês"
-      : `${freedom.windowMonths} meses`;
-
   const installmentRow = (item: InstallmentItem) => (
     <div className="flex items-center gap-3 px-2 py-1.5">
       <span className="grid min-w-0 flex-1 gap-0.5">
@@ -151,155 +120,97 @@ export function ForecastMonth({
     const items = forecast.installments.filter((item) => item.card === card);
     return { card, items, amount: total(items) };
   });
-  // A barra única dos outros meses: o que já vai sair, com o traço do que deve entrar.
-  const incomeFlows = [
-    {
-      key: "proventos",
-      label: "Proventos previstos",
-      amount: forecast.dividends.amount,
-      color: "bg-chart-2",
-    },
-    {
-      key: "fixas-in",
-      label: "Entradas fixas",
-      amount: total(forecast.recurringIn),
-      color: "bg-chart-6",
-    },
-  ];
-  const outFlows = [
-    { key: "parcelas", label: "Parcelas", amount: forecast.installmentsTotal, color: "bg-chart-5" },
-    {
-      key: "fixas-out",
-      label: "Saídas fixas",
-      amount: forecast.recurringOutTotal,
-      color: "bg-chart-4",
-    },
-  ];
+  const fixedCount = forecast.recurringIn.length + forecast.recurringOut.length;
+  const fromHere = forecasts.slice(forecasts.findIndex((item) => item.month === forecast.month));
+  const relief = installmentRelief(
+    fromHere.map((item) => ({ month: item.month, amount: item.installmentsTotal, items: [] })),
+  );
 
   return (
     <div className="grid gap-6">
-      {/* O topo: o que deve sobrar, como o "Sobrou para investir" dos outros meses. */}
       <Card>
-        <CardHeader className="gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-subheadline text-muted-foreground">
-            <span className="tile size-6 rounded-sm [--tile:var(--tile-teal)]">
-              <WalletIcon className="size-3.5" aria-hidden="true" />
-            </span>
-            Deve sobrar para investir em {label}
-            <span className="rounded-full bg-muted px-2 py-0.5 text-caption font-medium text-foreground">
-              Previsão
-            </span>
+        <CardContent className="@container">
+          <div className="grid gap-8 @min-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] @min-[760px]:items-start">
+            <div className="grid content-start gap-4">
+              <div className="grid gap-2">
+                <h2 className="text-title-1 text-balance tabular-nums">
+                  {forecast.inflows === 0 ? (
+                    "Nada previsto para entrar."
+                  ) : forecast.free < 0 ? (
+                    <>
+                      Vai faltar <span className="text-loss">{money(-forecast.free)}</span>.
+                    </>
+                  ) : (
+                    <>
+                      Pode gastar{" "}
+                      <span
+                        className={
+                          forecast.share !== null && forecast.share > 0.8
+                            ? "text-warn"
+                            : "text-gain"
+                        }
+                      >
+                        {money(forecast.dailyFree)}
+                      </span>{" "}
+                      por dia.
+                    </>
+                  )}
+                </h2>
+                <div className="text-subheadline text-muted-foreground tabular-nums">
+                  {money(forecast.committed)} já comprometidos
+                  {forecast.inflows > 0 ? (
+                    <> de {money(forecast.inflows)} que devem entrar</>
+                  ) : null}{" "}
+                  {/* Na mesma linha do texto, também quando ele quebra no iPhone. */}
+                  <span className="inline-flex align-middle">
+                    <InfoButton title="Como a previsão é feita" label="Sobre a previsão do mês">
+                      <StatList>
+                        <StatRow
+                          label="Proventos previstos"
+                          value={money(forecast.dividends.amount)}
+                        />
+                        <StatRow
+                          label="Média de 12 meses · anunciados"
+                          value={
+                            <>
+                              {money(forecast.dividends.average)} ·{" "}
+                              {money(forecast.dividends.announced)}
+                            </>
+                          }
+                        />
+                        <StatRow
+                          label="Entradas fixas"
+                          value={money(total(forecast.recurringIn))}
+                        />
+                        <StatRow label="Parcelas" value={money(forecast.installmentsTotal)} />
+                        <StatRow label="Saídas fixas" value={money(forecast.recurringOutTotal)} />
+                      </StatList>
+                      <p>
+                        Entradas: os proventos da B3 (a média dos 12 últimos meses, ou o que a B3 já
+                        anunciou para o mês, o que for maior: somar os dois contaria o mesmo
+                        pagamento duas vezes) e os lançamentos de entrada marcados &quot;repete todo
+                        mês&quot;.
+                      </p>
+                      <p>
+                        Saídas: as parcelas das compras já feitas e os lançamentos de saída marcados
+                        &quot;repete todo mês&quot;. Ficam de fora reembolsos, Pix recebidos e
+                        compras novas.
+                      </p>
+                    </InfoButton>
+                  </span>
+                </div>
+              </div>
+              {forecast.recurringIn.length === 0 ? (
+                <p className="rounded-xl bg-warn/8 px-3 py-2.5 text-footnote dark:bg-warn/10">
+                  O salário não está na previsão: marque-o como &quot;repete todo mês&quot; ao
+                  lançar.
+                </p>
+              ) : null}
+            </div>
+            <InstallmentSteps forecasts={forecasts} month={forecast.month} relief={relief} />
           </div>
-          <CardAction>
-            <InfoButton title="Como a previsão é feita" label="Sobre a previsão do mês">
-              <p>
-                Entradas: os proventos da B3 (a média dos 12 últimos meses, ou o que a B3 já
-                anunciou para o mês, o que for maior: somar os dois contaria o mesmo pagamento duas
-                vezes) e os lançamentos de entrada marcados &quot;repete todo mês&quot;.
-              </p>
-              <p>
-                Saídas: as parcelas das compras já feitas e os lançamentos de saída marcados
-                &quot;repete todo mês&quot;.
-              </p>
-              <p>
-                Ficam de fora o que não dá para prever: reembolsos, Pix recebidos e as compras
-                novas, que entram quando acontecerem.
-              </p>
-            </InfoButton>
-          </CardAction>
-          <div className="text-display tabular-nums">{signed(forecast.free)}</div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <ToneChip tone={health.tone}>{health.label}</ToneChip>
-            <span className="text-subheadline text-muted-foreground">
-              {forecast.share !== null
-                ? `Já comprometido: ${formatPercent(forecast.share, 0)} das entradas previstas.`
-                : "Nenhuma entrada prevista para o mês."}
-            </span>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-6">
-          <FlowBar
-            incomeLabel="Deve entrar"
-            leftLabel="Livre"
-            income={incomeFlows}
-            outflows={outFlows}
-          />
-          {forecast.recurringIn.length === 0 ? (
-            <p className="rounded-xl bg-warn/8 px-3 py-2.5 text-footnote dark:bg-warn/10">
-              Nenhuma entrada fixa prevista: marque o salário como &quot;repete todo mês&quot; ao
-              lançá-lo, para ele entrar na previsão. Por enquanto, as entradas são só os proventos.
-            </p>
-          ) : null}
-          <StatList>
-            <StatRow label="Proventos previstos" value={money(forecast.dividends.amount)} />
-            <StatRow
-              label="Média de 12 meses · anunciados"
-              value={
-                <>
-                  {money(forecast.dividends.average)} · {money(forecast.dividends.announced)}
-                </>
-              }
-            />
-            <StatRow label="Entradas fixas" value={money(total(forecast.recurringIn))} />
-            <StatRow label="Parcelas" value={money(forecast.installmentsTotal)} />
-            <StatRow label="Saídas fixas" value={money(forecast.recurringOutTotal)} />
-          </StatList>
         </CardContent>
       </Card>
-
-      {/* Os três cards de apoio, previstos. */}
-      <div className="@container">
-        <div className="grid gap-4 @min-[720px]:grid-cols-3">
-          <MetricCard
-            icon={GaugeIcon}
-            tile="[--tile:var(--tile-purple)]"
-            label="Ritmo previsto"
-            value={
-              <span>
-                {money(forecast.dailyFree)}
-                <span className="text-subheadline text-muted-foreground"> por dia</span>
-              </span>
-            }
-          >
-            <StatList>
-              <StatRow label="Entradas previstas" value={money(forecast.inflows)} />
-              <StatRow label="Já comprometido" value={money(forecast.committed)} />
-              <StatRow
-                label={`Livre (${forecast.daysInMonth} dias)`}
-                value={signed(forecast.free)}
-              />
-            </StatList>
-          </MetricCard>
-          <MetricCard
-            icon={PiggyBankIcon}
-            tile="[--tile:var(--tile-indigo)]"
-            label="Taxa de poupança prevista"
-            value={ratioText(savings)}
-          >
-            <StatList>
-              <StatRow
-                label={freedom.usesMonth ? "No mês atual" : `Média de ${windowLabel}`}
-                value={ratioText(freedom.savingsRate)}
-              />
-            </StatList>
-          </MetricCard>
-          <MetricCard
-            icon={FlagIcon}
-            tile="[--tile:var(--tile-green)]"
-            label={`Proventos pagam (${windowLabel})`}
-            value={
-              <span>
-                {ratioText(freedom.freedom)}
-                <span className="text-subheadline text-muted-foreground"> dos gastos</span>
-              </span>
-            }
-          >
-            <StatList>
-              <StatRow label="Do essencial" value={ratioText(freedom.essentialCovered)} />
-            </StatList>
-          </MetricCard>
-        </div>
-      </div>
 
       <Card>
         <CardHeader>
@@ -347,35 +258,40 @@ export function ForecastMonth({
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CalendarClockIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-            Lançamentos previstos de {label}
-          </CardTitle>
+          <CardTitle>Lançamentos previstos</CardTitle>
           <CardDescription>
-            Os fixos (&quot;repete todo mês&quot;) e as faturas com as parcelas já compradas. Os
-            lançamentos de verdade entram quando o mês chegar.
+            {[
+              fixedCount > 0 ? count(fixedCount, "fixo", "fixos") : null,
+              cards.length > 0 ? `${count(cards.length, "fatura", "faturas")} com parcelas` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Nada previsto"}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-1">
-          {[...forecast.recurringIn, ...forecast.recurringOut]
-            .sort((a, b) => a.day - b.day)
-            .map((item) => (
-              <div key={item.key}>{fixedRow(item)}</div>
-            ))}
-          <ul className="grid">
-            {cards.map((row) => (
-              <Expandable
-                key={row.card}
-                title={`Fatura prevista ${row.card}`}
-                subtitle={count(row.items.length, "parcela", "parcelas")}
-                amount={row.amount}
-                share={null}
-                tile={null}
-              >
-                {byStore(row.items)}
-              </Expandable>
-            ))}
-          </ul>
+        <CardContent>
+          <Disclosure summary="Conferir" summaryClassName="text-muted-foreground">
+            <div className="grid gap-1">
+              {[...forecast.recurringIn, ...forecast.recurringOut]
+                .sort((a, b) => a.day - b.day)
+                .map((item) => (
+                  <div key={item.key}>{fixedRow(item)}</div>
+                ))}
+              <ul className="grid">
+                {cards.map((row) => (
+                  <Expandable
+                    key={row.card}
+                    title={`Fatura prevista ${row.card}`}
+                    subtitle={count(row.items.length, "parcela", "parcelas")}
+                    amount={row.amount}
+                    share={null}
+                    tile={null}
+                  >
+                    {byStore(row.items)}
+                  </Expandable>
+                ))}
+              </ul>
+            </div>
+          </Disclosure>
         </CardContent>
       </Card>
     </div>
@@ -427,5 +343,76 @@ function Expandable({
       </button>
       {open ? <div className="mb-2 ml-6 border-l border-border/70 pl-2">{children}</div> : null}
     </li>
+  );
+}
+
+/**
+ * A escada das parcelas (comitê de 2026-11-29, conceito da Kare): um degrau por mês de previsão com
+ * as parcelas daquela fatura, o mês na tela destacado. Cada degrau leva ao mês dele. Embaixo, o mês
+ * em que as parcelas caem pela metade ou mais (`installmentRelief`): o momento da tela.
+ */
+function InstallmentSteps({
+  forecasts,
+  month,
+  relief,
+}: {
+  forecasts: readonly ForecastMonthView[];
+  month: string;
+  relief: { month: string; amount: number; freed: number } | null;
+}) {
+  const highest = Math.max(0, ...forecasts.map((item) => item.installmentsTotal));
+  return (
+    <section className="grid min-w-0 gap-3" aria-label="As parcelas nos próximos meses">
+      <h3 className="text-subheadline text-muted-foreground">As parcelas nos próximos meses</h3>
+      <ol className="flex h-32 items-end gap-1">
+        {forecasts.map((item) => {
+          const selected = item.month === month;
+          const height = highest > 0 ? Math.max(4, (item.installmentsTotal / highest) * 100) : 4;
+          return (
+            <li key={item.month} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+              <Link
+                href={`/fluxo-de-caixa?mes=${item.month}`}
+                aria-current={selected ? "page" : undefined}
+                aria-label={`${formatMonth(item.month)}: ${formatBRL(item.installmentsTotal)} em parcelas`}
+                title={`${formatMonth(item.month)} · ${formatBRL(item.installmentsTotal)}`}
+                className="group flex h-full flex-col justify-end rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span
+                  className={cn(
+                    "block rounded-t-md transition-colors duration-150",
+                    selected ? "bg-chart-5" : "bg-chart-5/35 group-hover:bg-chart-5/60",
+                  )}
+                  style={{ height: `${height}%` }}
+                />
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      <ol className="flex gap-1" aria-hidden="true">
+        {forecasts.map((item) => (
+          <li
+            key={item.month}
+            className={cn(
+              "min-w-0 flex-1 truncate text-center text-caption capitalize",
+              item.month === month ? "font-semibold text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {monthShort(item.month)}
+          </li>
+        ))}
+      </ol>
+      <p className="text-footnote text-muted-foreground">
+        {relief ? (
+          <>
+            Em <span className="text-foreground">{formatMonth(relief.month)}</span>, caem para{" "}
+            {money(relief.amount)}: <span className="text-gain">{money(relief.freed)}</span> a menos
+            por mês.
+          </>
+        ) : (
+          "As parcelas seguem perto disso nos próximos meses."
+        )}
+      </p>
+    </section>
   );
 }
