@@ -75,14 +75,14 @@ function SpendDelta({ delta }: { delta: number | null }) {
 type Props = {
   view: Pick<
     ConfiguredCashFlowView,
-    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "spendItems"
+    "month" | "cashMonth" | "categories" | "ledgerCheck" | "history" | "byPurchase"
   >;
 };
 
 /**
  * "Para onde foi" (spec redesign §4.4): as 5 categorias de gasto que mais pesaram, com a variação
  * contra o mês anterior e o ralo, e o patrimônio (investimento e reserva) à parte. Cada linha leva à
- * página Para onde foi com a categoria já aberta (spec 2026-11-29-para-onde-foi-pagina §3).
+ * página Gastos com a categoria já aberta (spec 2026-11-29-pagina-gastos-design).
  */
 export function BreakdownCard({ view }: Props) {
   const categories = useMemo(
@@ -90,28 +90,40 @@ export function BreakdownCard({ view }: Props) {
     [view.categories],
   );
   const pageHref = (open?: string) =>
-    `/fluxo-de-caixa/para-onde-foi?mes=${view.month}${open ? `&abrir=${open}` : ""}`;
-  const previousPoint = view.history.at(-2);
-  const previous =
-    previousPoint && previousPoint.month === addMonths(view.month, -1)
-      ? previousPoint.totals
-      : null;
-  const deltas = (groups: typeof CONSUMPTION_GROUPS) =>
-    categoryDeltas({ current: view.cashMonth.totals, previous, categories, groups });
-  const spending = deltas(CONSUMPTION_GROUPS);
-  const wealth = deltas(WEALTH_GROUPS);
+    `/fluxo-de-caixa/gastos?mes=${view.month}${open ? `&abrir=${open}` : ""}`;
+  const previousOf = (history: typeof view.history) => {
+    const point = history.at(-2);
+    return point && point.month === addMonths(view.month, -1) ? point.totals : null;
+  };
+  const previous = previousOf(view.history);
+  // Os gastos pela data da compra, como o topo e a página Gastos (comitê de 2026-11-29); o
+  // patrimônio segue o replay do mês.
+  const purchases = view.byPurchase.history;
+  const consumption = purchases.at(-1)?.consumption ?? 0;
+  const spending = categoryDeltas({
+    current: purchases.at(-1)?.totals ?? [],
+    previous: previousOf(purchases),
+    categories,
+    groups: CONSUMPTION_GROUPS,
+  });
+  const wealth = categoryDeltas({
+    current: view.cashMonth.totals,
+    previous,
+    categories,
+    groups: WEALTH_GROUPS,
+  });
   const top = spending.slice(0, TOP_SPENDING);
   const rest = spending.slice(TOP_SPENDING);
   const widest = top[0]?.amount ?? 0;
-  const leak = topLeak({ history: view.history, categories });
+  const leak = topLeak({ history: purchases, categories });
   const leakName = leak ? categories.get(leak.key)?.name : undefined;
   const ledgerNote = ledgerCheckSpot(view.ledgerCheck) === "note";
   // O maior vilão de cada categoria (comitê de 2026-11-29: os vilões entraram nas categorias).
   const villainOf = (key: string) =>
     topVillains({
-      items: view.spendItems.filter((item) => item.category === key),
+      items: view.byPurchase.items.filter((item) => item.category === key),
       categories,
-      consumption: view.cashMonth.consumption,
+      consumption,
       limit: 1,
     })[0];
 
@@ -190,7 +202,7 @@ export function BreakdownCard({ view }: Props) {
         <section className="grid gap-2">
           <h3 className="flex items-baseline justify-between gap-4 px-2 text-headline">
             Gastos
-            <span className="tabular-nums">{money(view.cashMonth.consumption)}</span>
+            <span className="tabular-nums">{money(consumption)}</span>
           </h3>
           {top.length === 0 ? (
             <p className="px-2 text-footnote text-muted-foreground">Nenhum gasto neste mês.</p>

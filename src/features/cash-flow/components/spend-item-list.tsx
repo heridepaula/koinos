@@ -32,6 +32,8 @@ export function SpendItemList({
   grouped = false,
   onSelect,
   selectable,
+  limit,
+  inCategory = false,
 }: {
   items: readonly SpendItem[];
   categories: ReadonlyMap<string, CategoryDef>;
@@ -42,6 +44,10 @@ export function SpendItemList({
   onSelect?: (item: SpendItem) => void;
   /** Quais linhas abrem algo; sem ele, todas (com `onSelect`). */
   selectable?: (item: SpendItem) => boolean;
+  /** Agrupado: quantas lojas antes de "Ver mais". */
+  limit?: number;
+  /** Agrupado dentro de uma categoria: sem repetir o nome dela em cada loja. */
+  inCategory?: boolean;
 }) {
   if (grouped) {
     return (
@@ -55,6 +61,8 @@ export function SpendItemList({
         }))}
         categories={categories}
         signed={false}
+        limit={limit}
+        inCategory={inCategory}
         itemKey={(item) => item.id}
         renderItem={(item) => (
           <SpendItemList

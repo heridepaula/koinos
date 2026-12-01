@@ -53,6 +53,7 @@ import {
 } from "./spend-items";
 import { pendingTurnover, type PendingTurnover } from "./turnover";
 import { dailySpending, type DailySpending } from "./daily-spending";
+import { purchaseHistory, purchaseItems } from "./purchase-months";
 import type { CashEntry, CashFlowSettings, CategoryDef, DividendCredit } from "./types";
 
 // A tela do fluxo de caixa montada a partir do que está gravado (spec §8.1): pura, para testar.
@@ -90,11 +91,12 @@ export type CardConnectionView = {
 };
 
 /**
- * Desde quando a tela precisa das transações do cartão: o ciclo da fatura que fecha no mês de
- * início começou no mês anterior.
+ * Desde quando a tela precisa das transações do cartão: os 12 meses antes do início. O ciclo da
+ * fatura que fecha no mês de início começou no mês anterior, e a página Gastos compara as compras
+ * com até 11 meses antes do mês visto, também antes do controle (comitê de 2026-11-29).
  */
 export function cardsSince(startMonth: string): Date {
-  return parseTradeDate(`${addMonths(startMonth, -1)}-01`);
+  return parseTradeDate(`${addMonths(startMonth, -12)}-01`);
 }
 
 export type ConfiguredCashFlowView = {
@@ -127,6 +129,11 @@ export type ConfiguredCashFlowView = {
   pacing: Pacing | null;
   /** O consumo de cada dia do mês (o calendário), até hoje no mês aberto. */
   daily: DailySpending;
+  /**
+   * Os gastos pela data da compra (comitê de 2026-11-29): a série com as categorias de consumo das
+   * compras e os gastos do mês um a um, para a página Gastos e o card Para onde foi.
+   */
+  byPurchase: { history: HistoryPoint[]; items: SpendItem[]; cardItems: CardItemView[] };
   budgetUse: number | null;
   freedom: FreedomSummary;
   /** Só no mês atual, com o mês anterior ainda sem decisão. */
@@ -192,10 +199,17 @@ export function replayCashFlow(input: {
   bankIn: CardItemView[];
 } {
   const { settings } = input;
-  const cards = input.cards ?? NO_CARDS;
   const currentMonth = currentMonthKey(input.now);
   // O início nunca passa do mês atual (a action recusa), mas a tela não quebra se passar.
   const startMonth = settings.startMonth <= currentMonth ? settings.startMonth : currentMonth;
+  // O replay só vê o cartão desde o ciclo da fatura do mês de início: o histórico mais antigo que
+  // `cardsSince` carrega é só para a série da página Gastos e mudaria as faturas e a reserva.
+  const replayFrom = parseTradeDate(`${addMonths(startMonth, -1)}-01`).getTime();
+  const all = input.cards ?? NO_CARDS;
+  const cards = {
+    ...all,
+    transactions: all.transactions.filter((tx) => tx.date.getTime() >= replayFrom),
+  };
   const categories = buildCategories(input.customCategories, settings.hiddenCategories);
   const bills = closedBills({
     startMonth,
@@ -294,6 +308,7 @@ export function buildCashFlowView(input: {
     categories,
   });
 
+  const history = cashFlowHistory(months, month);
   const pending = isCurrent
     ? pendingTurnover({
         months,
@@ -326,7 +341,26 @@ export function buildCashFlowView(input: {
     settings,
     categories: [...categories.values()],
     cashMonth,
-    history: cashFlowHistory(months, month),
+    history,
+    byPurchase: {
+      history: purchaseHistory({
+        history,
+        month,
+        entries: input.entries,
+        transactions: cards.transactions,
+        // As saídas da conta de todo o histórico carregado, também antes do controle.
+        bank: bankOutflows({
+          transactions: cards.transactions,
+          bills: cards.bills,
+          rules: cards.rules,
+          categories,
+        }),
+        rules: cards.rules,
+        categories,
+      }),
+      items: purchaseItems({ entries, purchases: cardPurchases.items, bank: monthBank, book }),
+      cardItems: cardPurchases.items,
+    },
     spendItems,
     carriedInstallments: carriedInstallments(spendItems, categories),
     merchantGroups: merchantGroupsView(cards, book),

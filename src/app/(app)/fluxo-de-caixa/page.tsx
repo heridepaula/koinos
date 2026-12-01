@@ -109,7 +109,7 @@ async function CashFlowContent({
           categories: view.categories,
           ledgerCheck: view.ledgerCheck,
           history: view.history,
-          spendItems: view.spendItems,
+          byPurchase: view.byPurchase,
         }}
       />
       <EntriesCard

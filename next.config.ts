@@ -61,6 +61,12 @@ const nextConfig: NextConfig = {
       { source: "/transacoes/importar", destination: "/atualizacao-b3", permanent: false },
       // As posições encerradas saíram do Dashboard para uma página própria, com o IR à parte.
       { source: "/dashboard/encerradas", destination: "/encerradas", permanent: false },
+      // "Para onde foi" virou a página Gastos (comitê de 2026-11-29); a query (?mes=, ?abrir=) segue.
+      {
+        source: "/fluxo-de-caixa/para-onde-foi",
+        destination: "/fluxo-de-caixa/gastos",
+        permanent: false,
+      },
     ];
   },
 };

@@ -1,6 +1,6 @@
 # Para onde foi: página própria
 
-Data: 2026-11-29. Estado: aprovada pelo dono (§7) e implementada. Origem: pedido do dono ("o Para onde foi
+Data: 2026-11-29. Estado: aprovada pelo dono (§7) e implementada; substituída no mesmo dia pela página Gastos (`2026-11-29-pagina-gastos-design.md`). Origem: pedido do dono ("o Para onde foi
 talvez seja melhor ser uma página nova, dentro do fluxo de caixa, onde dê para expandir cada
 categoria"). Muda a §4.4 de `2026-11-28-fluxo-de-caixa-redesign-design.md`.
 

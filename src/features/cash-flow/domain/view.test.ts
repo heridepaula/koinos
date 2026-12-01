@@ -293,7 +293,7 @@ describe("os cartões na tela", () => {
     expect(plain.cardSetup).toEqual({ enabled: false, connections: [] });
   });
 
-  it("cardsSince: o 1º dia do mês anterior ao início", () => {
-    expect(cardsSince("2026-11")).toEqual(day("2026-10-01"));
+  it("cardsSince: o 1º dia de 12 meses antes do início", () => {
+    expect(cardsSince("2026-11")).toEqual(day("2025-11-01"));
   });
 });

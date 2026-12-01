@@ -31,6 +31,8 @@ export function MerchantGroupedList<T>({
   renderItem,
   itemKey,
   signed = true,
+  limit,
+  inCategory = false,
 }: {
   entries: readonly GroupedEntry<T>[];
   categories: ReadonlyMap<string, CategoryDef>;
@@ -38,8 +40,13 @@ export function MerchantGroupedList<T>({
   itemKey: (item: T) => string;
   /** "−" na frente do gasto, como na fatura; sem ele, o valor puro, como na lista da categoria. */
   signed?: boolean;
+  /** Quantas lojas mostrar antes de "Ver todas" (comitê de 2026-11-29); sem ele, todas. */
+  limit?: number;
+  /** Dentro de uma categoria: sem o ícone e sem o nome dela em cada loja (seria repetição). */
+  inCategory?: boolean;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [all, setAll] = useState(false);
   const groups = new Map<string, Group<T>>();
   for (const entry of entries) {
     const group = groups.get(entry.key) ?? {
@@ -62,9 +69,11 @@ export function MerchantGroupedList<T>({
       else next.add(key);
       return next;
     });
+  const shown = limit !== undefined && !all ? sorted.slice(0, limit) : sorted;
+  const hidden = sorted.length - shown.length;
   return (
     <ul className="grid">
-      {sorted.map((group) => {
+      {shown.map((group) => {
         if (group.entries.length === 1) {
           const item = group.entries[0]!.item;
           return <li key={itemKey(item)}>{renderItem(item)}</li>;
@@ -82,14 +91,16 @@ export function MerchantGroupedList<T>({
               onClick={() => toggle(group.key)}
               className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
-              {category ? (
+              {category && !inCategory ? (
                 <CategoryTile icon={category.icon} group={category.group} size="md" />
               ) : null}
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="truncate text-sm font-medium">{group.label}</span>
                 <span className="truncate text-footnote text-muted-foreground">
-                  {charges === 1 ? "1 compra" : `${charges} compras`} ·{" "}
-                  {several ? "várias categorias" : (category?.name ?? "Outros gastos")}
+                  {charges === 1 ? "1 compra" : `${charges} compras`}
+                  {inCategory
+                    ? ""
+                    : ` · ${several ? "várias categorias" : (category?.name ?? "Outros gastos")}`}
                 </span>
               </span>
               <span className="font-medium tabular-nums">
@@ -118,6 +129,17 @@ export function MerchantGroupedList<T>({
           </li>
         );
       })}
+      {hidden > 0 ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setAll(true)}
+            className="w-full rounded-xl px-2 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            Ver {hidden === 1 ? "mais 1 loja" : `mais ${hidden} lojas`}
+          </button>
+        </li>
+      ) : null}
     </ul>
   );
 }
