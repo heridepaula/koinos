@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { budgetUse, dailyPacing } from "./pacing";
+import { budgetUse, dailyPacing, dividendCeiling } from "./pacing";
+import { monthlyDividends } from "./test-support";
 
 const pace = (patch: Partial<Parameters<typeof dailyPacing>[0]>) =>
   dailyPacing({
     budget: 3_000,
-    carryIn: 0,
     consumption: 0,
     fixedConsumption: 0,
     day: 1,
@@ -17,12 +17,12 @@ describe("dailyPacing", () => {
     expect(pace({})).toMatchObject({ dailyTarget: 100, remaining: 3_000, status: "HEALTHY" });
   });
 
-  it("a sobra acumulada soma ao teto", () => {
-    expect(pace({ carryIn: 500, consumption: 500, day: 16 })).toMatchObject({
-      available: 3_500,
-      remaining: 3_000,
+  it("o disponível é só o teto: a sobra do mês anterior não soma", () => {
+    expect(pace({ consumption: 500, day: 16 })).toMatchObject({
+      available: 3_000,
+      remaining: 2_500,
       daysLeft: 15,
-      dailyTarget: 200,
+      dailyTarget: 166.66,
       status: "HEALTHY",
     });
   });
@@ -47,14 +47,6 @@ describe("dailyPacing", () => {
     });
   });
 
-  it("um déficit que passou de mês pode zerar o disponível", () => {
-    expect(pace({ budget: 1_000, carryIn: -1_500 })).toMatchObject({
-      available: -500,
-      percentSpent: null,
-      status: "EXCEEDED",
-    });
-  });
-
   it("o aluguel no começo do mês não acusa Atenção", () => {
     const rent = { budget: 6_000, consumption: 3_000, day: 2 };
     const withFixed = pace({ ...rent, fixedConsumption: 3_000 });
@@ -71,6 +63,82 @@ describe("dailyPacing", () => {
   it("a meta diária arredonda para baixo no centavo", () => {
     expect(pace({ budget: 100 })?.dailyTarget).toBe(3.33);
     expect(pace({ budget: 10, day: 28 })).toMatchObject({ daysLeft: 3, dailyTarget: 3.33 });
+  });
+});
+
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const YEAR = monthlyDividends("2025-11", 12, 7_812);
+
+describe("dividendCeiling", () => {
+  it("aberto: a média dos 12 meses fechados, sem o mês atual e sem o mais velho", () => {
+    expect(
+      dividendCeiling({
+        month: "2026-11",
+        closed: false,
+        monthDividends: 400,
+        dividends: [
+          ...YEAR,
+          { paidAt: day("2025-10-15"), amount: 9_999 },
+          { paidAt: day("2026-11-10"), amount: 400 },
+        ],
+      }),
+    ).toBe(7_812);
+  });
+
+  it("aberto sem histórico", () => {
+    expect(
+      dividendCeiling({ month: "2026-11", closed: false, monthDividends: 0, dividends: [] }),
+    ).toBeNull();
+  });
+
+  it("aberto só com o provento do próprio mês", () => {
+    expect(
+      dividendCeiling({
+        month: "2026-11",
+        closed: false,
+        monthDividends: 400,
+        dividends: [{ paidAt: day("2026-11-10"), amount: 400 }],
+      }),
+    ).toBeNull();
+  });
+
+  it("aberto com histórico curto: divide por 12", () => {
+    expect(
+      dividendCeiling({
+        month: "2026-11",
+        closed: false,
+        monthDividends: 0,
+        dividends: [{ paidAt: day("2026-10-15"), amount: 1_200 }],
+      }),
+    ).toBe(100);
+  });
+
+  it("aberto, arredondado no centavo", () => {
+    expect(
+      dividendCeiling({
+        month: "2026-11",
+        closed: false,
+        monthDividends: 0,
+        dividends: [{ paidAt: day("2026-10-15"), amount: 1_000.01 }],
+      }),
+    ).toBe(83.33);
+  });
+
+  it("fechado: só o provento do mês, sem a média", () => {
+    expect(
+      dividendCeiling({
+        month: "2026-10",
+        closed: true,
+        monthDividends: 1_234.56,
+        dividends: YEAR,
+      }),
+    ).toBe(1_234.56);
+  });
+
+  it("fechado sem provento", () => {
+    expect(
+      dividendCeiling({ month: "2026-10", closed: true, monthDividends: 0, dividends: YEAR }),
+    ).toBeNull();
   });
 });
 

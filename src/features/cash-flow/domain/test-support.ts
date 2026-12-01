@@ -1,4 +1,6 @@
+import { addMonths } from "@/shared/lib/time";
 import type { CashMonth } from "./cash-month";
+import type { DividendCredit } from "./types";
 
 // Apoio dos testes do domínio: um mês do replay com tudo zerado, para mudar só o que importa.
 
@@ -28,3 +30,10 @@ export const monthOf = (patch: Partial<CashMonth>): CashMonth => ({
   totals: [],
   ...patch,
 });
+
+/** Um provento de `amount` no dia 15 de cada mês, de `first` em diante, por `count` meses. */
+export const monthlyDividends = (first: string, count: number, amount: number): DividendCredit[] =>
+  Array.from({ length: count }, (_, i) => ({
+    paidAt: new Date(`${addMonths(first, i)}-15T00:00:00.000Z`),
+    amount,
+  }));

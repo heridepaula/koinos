@@ -23,6 +23,7 @@ import type { CategoryDef } from "../domain/types";
 import type { ConfiguredCashFlowView } from "../domain/view";
 import { DayCalendar, DayPanel } from "./day-calendar";
 import { DestinationBar } from "./destination-bar";
+import { fromCents, toCents } from "../domain/money";
 import { ratioText, reserveMonthsText, yieldPhrase } from "./format";
 import { InfoButton } from "./info-button";
 
@@ -55,20 +56,20 @@ type Headline = { tone: "gain" | "warn" | "loss" | "neutral"; title: ReactNode; 
 const days = (count: number) => `${count} ${count === 1 ? "dia" : "dias"}`;
 
 /**
- * A resposta do topo (comitê de 2026-11-29, escolha do dono): quanto ainda dá para gastar. No mês
- * aberto, o ritmo; estourado, quanto passou. Num mês fechado, o gasto contra o que entrou.
+ * A resposta do topo (comitê de 2026-11-29, escolha do dono): quanto ainda dá para gastar vivendo
+ * dos proventos (spec 2026-12-01). No mês aberto, o ritmo contra a média; num mês fechado, os
+ * proventos do mês menos o consumo.
  */
 function headline(view: HeroView): Headline {
-  const { pacing, spending, budget, cashMonth } = view;
-  // Com sobra ou falta do mês anterior, o disponível não é só o que entrou.
-  const base = cashMonth.carryIn === 0 ? "do que entrou" : "do que tinha no mês";
+  const { pacing, spending, budget } = view;
   if (pacing) {
     if (pacing.remaining <= 0) {
       return {
         tone: "loss",
         title: (
           <>
-            Passou <span className="text-loss">{money(-pacing.remaining)}</span> {base}.
+            Passou <span className="text-loss">{money(-pacing.remaining)}</span> da média dos
+            proventos.
           </>
         ),
         detail: (
@@ -94,7 +95,7 @@ function headline(view: HeroView): Headline {
       detail: (
         <>
           Faltam {days(pacing.daysLeft)} · {money(pacing.remaining)} livres de{" "}
-          {money(pacing.available)}
+          {money(pacing.available)}, a média dos proventos
           {tone === "warn" ? " · acima do ritmo" : ""}
         </>
       ),
@@ -103,33 +104,35 @@ function headline(view: HeroView): Headline {
   if (budget === null) {
     return {
       tone: "neutral",
-      title: view.isCurrent ? "Nada entrou neste mês ainda." : "Nada entrou neste mês.",
+      title: "Sem proventos para servir de teto.",
       detail: <>Gastou {money(spending.consumption)}</>,
     };
   }
-  const over = spending.consumption - budget;
-  return over > 0
+  const left = fromCents(toCents(budget) - toCents(spending.consumption));
+  const detail = (
+    <>
+      Gastou {money(spending.consumption)} de {money(budget)} em proventos
+    </>
+  );
+  return left >= 0
     ? {
+        tone: "gain",
+        title: (
+          <>
+            Os proventos pagaram os gastos e sobraram{" "}
+            <span className="text-gain">{money(left)}</span>.
+          </>
+        ),
+        detail,
+      }
+    : {
         tone: "loss",
         title: (
           <>
-            Gastou <span className="text-loss">{money(over)}</span> a mais do que entrou.
+            Gastou <span className="text-loss">{money(-left)}</span> a mais do que os proventos.
           </>
         ),
-        detail: (
-          <>
-            Gastou {money(spending.consumption)} de {money(budget)}
-          </>
-        ),
-      }
-    : {
-        tone: "gain",
-        title: <>Gastou {formatPercent(spending.consumption / budget, 0)} do que entrou.</>,
-        detail: (
-          <>
-            Gastou {money(spending.consumption)} de {money(budget)}
-          </>
-        ),
+        detail,
       };
 }
 

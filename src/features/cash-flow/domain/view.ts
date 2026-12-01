@@ -34,7 +34,7 @@ import { cashFlowMonths, spendingOf, type CashMonth } from "./cash-month";
 import { buildCategories } from "./categories";
 import { cashFlowHistory, type HistoryPoint } from "./insights";
 import { fromCents, toCents } from "./money";
-import { budgetUse, dailyPacing, type Pacing } from "./pacing";
+import { budgetUse, dailyPacing, dividendCeiling, type Pacing } from "./pacing";
 import { freedomSummary, opportunityCost, type FreedomSummary } from "./ratios";
 import { recurringSuggestions, type RecurringSuggestion } from "./recurring";
 import {
@@ -121,11 +121,12 @@ export type ConfiguredCashFlowView = {
   /** O agrupamento das compras do cartão (spec cartões §14). */
   merchantGroups: MerchantGroupsView;
   /**
-   * O teto do mês: a soma das entradas dele (fora a reserva), por escolha do dono de 2026-11-29;
-   * nulo sem entrada. No mês aberto, as entradas até agora.
+   * O teto do mês pelos proventos da B3 (spec 2026-12-01): no mês aberto, a média mensal dos 12
+   * meses fechados antes dele; no fechado, o que a B3 pagou no mês. Nulo sem proventos. Só a
+   * leitura (o topo, o ritmo, o uso do teto); o replay soma todas as entradas.
    */
   budget: number | null;
-  /** Só no mês atual e com entrada no mês. */
+  /** Só no mês atual e com teto (média de proventos acima de zero). */
   pacing: Pacing | null;
   /** O consumo de cada dia do mês (o calendário), até hoje no mês aberto. */
   daily: DailySpending;
@@ -134,6 +135,7 @@ export type ConfiguredCashFlowView = {
    * compras e os gastos do mês um a um, para a página Gastos e o card Para onde foi.
    */
   byPurchase: { history: HistoryPoint[]; items: SpendItem[]; cardItems: CardItemView[] };
+  /** Consumo pelas compras ÷ teto; nulo sem teto. */
   budgetUse: number | null;
   freedom: FreedomSummary;
   /** Só no mês atual, com o mês anterior ainda sem decisão. */
@@ -274,8 +276,14 @@ export function buildCashFlowView(input: {
   const month = viewMonth(input.requestedMonth, startMonth, currentMonth);
   const isCurrent = month === currentMonth;
   const cashMonth = months.find((item) => item.month === month)!;
-  // O teto: as entradas do mês (o salário, os proventos, os reembolsos…), nunca a configuração.
-  const budget = cashMonth.inflows > 0 ? cashMonth.inflows : null;
+  // O teto é a régua dos proventos (spec 2026-12-01). No mês aberto, a média dos 12 meses
+  // fechados; no fechado, o que a B3 pagou. O caixa não o usa.
+  const budget = dividendCeiling({
+    month,
+    closed: cashMonth.closed,
+    monthDividends: cashMonth.b3Dividends,
+    dividends: input.dividends,
+  });
   const installments = connectedCards(cards)
     ? installmentOutlook({
         today,
@@ -384,7 +392,6 @@ export function buildCashFlowView(input: {
     pacing: isCurrent
       ? dailyPacing({
           budget,
-          carryIn: cashMonth.carryIn,
           consumption: spent.consumption,
           fixedConsumption: spent.fixed,
           day: today.getUTCDate(),

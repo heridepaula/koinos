@@ -1,13 +1,15 @@
 import { PACE_TOLERANCE } from "./constants";
+import { averageMonthlyDividends } from "./forecast";
 import { fromCents, toCents } from "./money";
+import type { DividendCredit } from "./types";
 
 // O ritmo diário de gastos (spec §5.5): quanto ainda dá para gastar por dia sem passar do teto do
-// mês. Só o consumo conta (essencial e estilo de vida); investimento e reserva ficam de fora.
+// mês (o dos proventos, `dividendCeiling`). Só o consumo conta (essencial e estilo de vida); investimento e reserva ficam de fora.
 
 export type PaceStatus = "HEALTHY" | "WARNING" | "EXCEEDED";
 
 export type Pacing = {
-  /** O teto mais a sobra do mês anterior (negativa diminui). */
+  /** O teto do mês (os proventos): a sobra do mês anterior não soma. */
   available: number;
   spent: number;
   /** O consumo em contas fixas, já lançado. */
@@ -25,7 +27,6 @@ export type Pacing = {
 
 export function dailyPacing(input: {
   budget: number | null;
-  carryIn: number;
   consumption: number;
   fixedConsumption: number;
   /** O dia de hoje em São Paulo. */
@@ -33,7 +34,7 @@ export function dailyPacing(input: {
   daysInMonth: number;
 }): Pacing | null {
   if (input.budget === null || input.budget <= 0) return null;
-  const available = toCents(input.budget) + toCents(input.carryIn);
+  const available = toCents(input.budget);
   const spent = toCents(input.consumption);
   const fixed = toCents(input.fixedConsumption);
   const remaining = available - spent;
@@ -61,6 +62,27 @@ export function dailyPacing(input: {
     expected,
     status,
   };
+}
+
+/**
+ * O teto do mês pelos proventos da B3 (spec 2026-12-01-teto-pelos-proventos-design.md). No mês
+ * aberto, a média mensal dos 12 meses fechados antes dele; no fechado, o que a B3 pagou no mês.
+ * Nulo sem proventos. Só serve de régua: o replay do caixa não o usa.
+ */
+export function dividendCeiling(input: {
+  /** O mês visto (AAAA-MM). */
+  month: string;
+  /** O mês fechado usa o provento do mês; o aberto, a média dos 12 meses fechados antes dele. */
+  closed: boolean;
+  /** Os proventos da B3 pagos no mês (`CashMonth.b3Dividends`). */
+  monthDividends: number;
+  /** Todos os proventos guardados, também os de antes do início do controle. */
+  dividends: readonly DividendCredit[];
+}): number | null {
+  const ceiling = input.closed
+    ? input.monthDividends
+    : averageMonthlyDividends(input.dividends, input.month);
+  return ceiling > 0 ? ceiling : null;
 }
 
 /** O consumo de um mês contra o teto (0,92 = 92%); nulo sem teto. */

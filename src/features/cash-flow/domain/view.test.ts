@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "@/features/transactions";
 import type { CashEntry, CashFlowSettings, DividendCredit } from "./types";
-import { buildCashFlowView, cardsSince } from "./view";
+import { cashFlowHistory } from "./insights";
+import { monthlyDividends } from "./test-support";
+import { buildCashFlowView, cardsSince, replayCashFlow } from "./view";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const YEAR = monthlyDividends("2025-11", 12, 7_812);
 
 let sequence = 0;
 const entry = (
@@ -70,19 +73,8 @@ describe("buildCashFlowView", () => {
     });
   });
 
-  it("o teto é a soma das entradas do mês; sem entrada, sem ritmo", () => {
-    const nov = view();
-    expect(nov.budget).toBe(10_000);
-    expect(nov.pacing?.available).toBe(10_000 + nov.cashMonth.carryIn);
-    const noIncome = view({
-      entries: ENTRIES.filter((e) => e.date.getTime() !== day("2026-11-05").getTime()),
-    });
-    expect(noIncome.budget).toBeNull();
-    expect(noIncome.pacing).toBeNull();
-  });
-
   it("às 23h30 do último dia ainda é o mês de São Paulo", () => {
-    const late = view({ now: new Date("2026-12-01T02:30:00.000Z") });
+    const late = view({ now: new Date("2026-12-01T02:30:00.000Z"), dividends: YEAR });
     expect(late.currentMonth).toBe("2026-11");
     expect(late.pacing?.daysLeft).toBe(1);
   });
@@ -100,9 +92,6 @@ describe("buildCashFlowView", () => {
     expect(october.turnover).toBeNull();
     expect(october.suggestions).toEqual([]);
     expect(october.pacing).toBeNull();
-    // O teto de outubro são as entradas de outubro (o salário de 10.000), não a configuração.
-    expect(october.budget).toBe(10_000);
-    expect(october.budgetUse).toBeCloseTo(500 / 10_000, 10);
     expect(view().turnover).toMatchObject({ month: "2026-10", kind: "SURPLUS", carryOut: 16_500 });
   });
 
@@ -180,6 +169,141 @@ describe("buildCashFlowView", () => {
   });
 });
 
+describe("o teto pelos proventos (spec 2026-12-01)", () => {
+  it("mês aberto: o teto é a média dos 12 meses fechados, e o salário não entra", () => {
+    const nov = view({
+      settings: { ...SETTINGS, startMonth: "2026-11" },
+      dividends: [
+        ...YEAR,
+        { paidAt: day("2025-10-15"), amount: 9_999 },
+        { paidAt: day("2026-11-10"), amount: 400 },
+      ],
+    });
+    expect(nov.budget).toBe(7_812);
+    expect(nov.pacing).toMatchObject({
+      available: 7_812,
+      spent: 3_000,
+      fixed: 3_000,
+      remaining: 4_812,
+      daysLeft: 4,
+      dailyTarget: 1_203,
+      status: "HEALTHY",
+    });
+    expect(nov.budgetUse).toBeCloseTo(3_000 / 7_812, 10);
+    expect(nov.cashMonth).toMatchObject({ carryIn: 0, b3Dividends: 400, inflows: 10_400 });
+  });
+
+  it("a sobra do mês anterior não soma ao teto", () => {
+    const nov = view({ dividends: YEAR });
+    expect(nov.cashMonth.carryIn).toBe(32_124);
+    expect(nov.budget).toBe(7_812);
+    expect(nov.pacing?.available).toBe(7_812);
+    expect(nov.turnover).toMatchObject({ month: "2026-10", kind: "SURPLUS", carryOut: 32_124 });
+  });
+
+  it("mês aberto sem histórico de proventos: sem teto e sem ritmo", () => {
+    const none = view();
+    expect(none.budget).toBeNull();
+    expect(none.pacing).toBeNull();
+    expect(none.budgetUse).toBeNull();
+    expect(none.cashMonth.inflows).toBe(10_000);
+    const own = view({ dividends: [{ paidAt: day("2026-11-10"), amount: 400 }] });
+    expect(own.budget).toBeNull();
+    expect(own.pacing).toBeNull();
+    expect(own.cashMonth).toMatchObject({ b3Dividends: 400, inflows: 10_400 });
+  });
+
+  it("histórico curto: a média divide por 12, como na previsão", () => {
+    const nov = view({ dividends: [{ paidAt: day("2026-10-15"), amount: 1_200 }] });
+    expect(nov.budget).toBe(100);
+    expect(nov.pacing).toMatchObject({
+      available: 100,
+      remaining: -2_900,
+      dailyTarget: 0,
+      status: "EXCEEDED",
+    });
+  });
+
+  it("mês fechado com lucro: o teto é só o provento da B3 do mês", () => {
+    const oct = view({
+      requestedMonth: "2026-10",
+      entries: [...ENTRIES, entry("rendimentos", 200, "2026-10-08", "IN")],
+      dividends: [
+        { paidAt: day("2026-10-15"), amount: 1_000 },
+        { paidAt: day("2026-10-25"), amount: 234.56 },
+      ],
+    });
+    expect(oct.budget).toBe(1_234.56);
+    expect(oct.pacing).toBeNull();
+    expect(oct.spending.consumption).toBe(500);
+    expect(oct.budgetUse).toBeCloseTo(500 / 1_234.56, 10);
+    expect(oct.cashMonth).toMatchObject({
+      b3Dividends: 1_234.56,
+      inflows: 11_434.56,
+      result: 17_934.56,
+      covered: 0,
+      carryOut: 17_934.56,
+    });
+  });
+
+  it("mês fechado com prejuízo: o reembolso não entra no teto e a reserva não paga", () => {
+    const sep = view({
+      requestedMonth: "2026-09",
+      entries: [...ENTRIES, entry("reembolso-convenio", 500, "2026-09-20", "IN")],
+      dividends: [{ paidAt: day("2026-09-15"), amount: 1_000 }],
+    });
+    expect(sep.budget).toBe(1_000);
+    expect(sep.budgetUse).toBe(3);
+    expect(sep.spending.consumption).toBe(3_000);
+    expect(sep.cashMonth).toMatchObject({
+      inflows: 11_500,
+      consumption: 3_000,
+      result: 8_500,
+      covered: 0,
+      carryOut: 8_500,
+      reserveEnd: 5_000,
+    });
+  });
+
+  it("mês fechado sem proventos: sem teto", () => {
+    const oct = view({ requestedMonth: "2026-10" });
+    expect(oct.budget).toBeNull();
+    expect(oct.budgetUse).toBeNull();
+  });
+
+  it("o teto não mexe no caixa: a cobertura pela reserva segue o replay", () => {
+    const sep = view({
+      requestedMonth: "2026-09",
+      entries: [entry("moradia", 3_000, "2026-09-10")],
+      dividends: [{ paidAt: day("2026-09-15"), amount: 1_000 }],
+    });
+    expect(sep.budget).toBe(1_000);
+    expect(sep.budgetUse).toBe(3);
+    expect(sep.cashMonth).toMatchObject({
+      inflows: 1_000,
+      result: -2_000,
+      covered: 2_000,
+      carryOut: 0,
+      reserveEnd: 3_000,
+    });
+  });
+
+  it("o mês da view é o do replay", () => {
+    const replay = replayCashFlow({
+      now: NOW,
+      settings: SETTINGS,
+      entries: ENTRIES,
+      customCategories: [],
+      dividends: YEAR,
+    });
+    for (const m of ["2026-09", "2026-10", "2026-11"]) {
+      const seen = view({ requestedMonth: m, dividends: YEAR });
+      expect(seen.cashMonth).toEqual(replay.months.find((item) => item.month === m));
+      expect(seen.history).toEqual(cashFlowHistory(replay.months, m));
+    }
+  });
+});
+
 describe("os cartões na tela", () => {
   const card = {
     id: "c1",
@@ -237,7 +361,7 @@ describe("os cartões na tela", () => {
   };
 
   it("o ritmo de novembro usa as compras de novembro, não a fatura de 23/11", () => {
-    const nov = view({ cards });
+    const nov = view({ cards, dividends: YEAR });
     expect(nov.cashMonth.outflows).toBe(5_000);
     expect(nov.cashMonth.cardBills).toBe(2_000);
     expect(nov.spending).toEqual({ consumption: 3_800, fixed: 3_000 });
@@ -263,10 +387,14 @@ describe("os cartões na tela", () => {
     expect(view({ cards }).bank).toMatchObject({ amount: 0, count: 0 });
   });
 
-  it("o % do teto de outubro (fechado) usa as compras de outubro", () => {
-    const oct = view({ cards, requestedMonth: "2026-10" });
-    expect(oct.spending.consumption).toBe(500 + 1_500 + 250);
-    expect(oct.budgetUse).toBe(2_250 / 10_000);
+  it("o uso do teto de outubro (fechado) usa as compras de outubro", () => {
+    const oct = view({
+      cards,
+      requestedMonth: "2026-10",
+      dividends: [{ paidAt: day("2026-10-15"), amount: 4_500 }],
+    });
+    expect(oct.spending.consumption).toBe(2_250);
+    expect(oct.budgetUse).toBe(2_250 / 4_500);
     expect(oct.cards.bills).toEqual([]);
   });
 

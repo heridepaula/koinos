@@ -36,14 +36,14 @@ const SIDES: { direction: Direction; label: string }[] = [
 
 const draftOf = (settings: CashFlowSettings): SettingsDraft => ({
   startMonth: settings.startMonth,
-  // O teto saiu da configuração (2026-11-29): é a soma das entradas do mês.
+  // O teto saiu da configuração (2026-11-29): vem dos proventos (spec 2026-12-01).
   monthlyBudget: null,
   reserveStart: settings.reserveStart,
   autoCoverDeficit: settings.autoCoverDeficit,
 });
 
 /**
- * "Configurar" (spec §9.3): início, reserva e cobertura (o teto é a soma das entradas do mês); as categorias padrão a mostrar (as
+ * "Configurar" (spec §9.3): início, reserva e cobertura (o teto vem dos proventos); as categorias padrão a mostrar (as
  * obrigatórias sempre aparecem) e as próprias, com criar, editar e arquivar.
  */
 export function SettingsDialog({

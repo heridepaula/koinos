@@ -137,7 +137,7 @@ export function incomeSplit(
 export type HealthTone = "gain" | "warn" | "loss";
 
 /**
- * O semáforo do mês. Com teto no mês atual, manda o ritmo. Sem ele, manda a capacidade: negativa
+ * O semáforo do mês. O teto é o dos proventos (spec 2026-12-01). Com teto no mês atual, manda o ritmo. Sem ele, manda a capacidade: negativa
  * num mês fechado é vermelho; no mês aberto é atenção, porque a renda pode ainda não ter caído.
  */
 export function monthHealth(input: {
@@ -155,7 +155,7 @@ export function monthHealth(input: {
       : { tone: "warn", label: "Até agora, gastou mais do que entrou" };
   }
   if (closed && budgetUse !== null && budgetUse > 1) {
-    return { tone: "warn", label: "Passou do teto" };
+    return { tone: "warn", label: "Passou dos proventos" };
   }
   if (pacing) return { tone: "gain", label: "Gastos no ritmo" };
   return { tone: "gain", label: closed ? "Entrou mais do que gastou" : "No verde até agora" };

@@ -195,10 +195,10 @@ describe("monthHealth", () => {
     expect(monthHealth({ ...base, capacity: 0, closed: true }).tone).toBe("gain");
   });
 
-  it("mês fechado acima do teto, com capacidade positiva, é atenção", () => {
+  it("mês fechado acima dos proventos, com capacidade positiva, é atenção", () => {
     expect(monthHealth({ capacity: 100, closed: true, pacing: null, budgetUse: 1.1 })).toEqual({
       tone: "warn",
-      label: "Passou do teto",
+      label: "Passou dos proventos",
     });
   });
 });
