@@ -38,10 +38,14 @@ dono: juntar essas compras às parcelas, sem quarta cor.
 - `ceilingSpending` ganha `earlier` (do gasto novo, o que foi comprado antes do dia 1º do mês e está nas
   faturas dele, sem parcelas nem repasse; ≤ `newSpend`) e `earlierItems` (as compras e os estornos,
   da maior para a menor; a lista soma `earlier`, que desconta os estornos). Nenhuma conta do teto muda.
-- A barra: rosa = parcelas + `earlier` ("já presos"); azul = `newSpend − earlier` ("gasto do mês", que
-  passa a bater com o Gastos); vazio = livre, igual a antes.
-- Abaixo da legenda: "R$ X de parcelas · R$ Y de compras de antes do mês"; o segundo valor abre a lista
-  das compras num diálogo.
+- A barra (ajuste do mesmo dia, pedido do dono: "já presos" misturava as duas coisas): rosa =
+  "parcelados" (listrado na parte que ainda vai cair); âmbar (`chart-4`) = `earlier`, "pós-fechamento"
+  (compras feitas depois do fechamento da fatura anterior); azul = `newSpend − earlier` ("gasto do
+  mês", que passa a bater com o Gastos); vazio = livre, igual a antes. `BarShares.earlier` é um
+  trecho próprio.
+- A legenda tem uma entrada por trecho; "pós-fechamento" abre a lista das compras num diálogo. O
+  quadradinho de "parcelados" é liso, meio listrado (parte pendente) ou todo listrado (tudo pendente);
+  a nota "Listrado" só aparece com parte pendente.
 - Vale também nos meses fechados (compras de 24 a 31/10 na fatura de novembro).
 
 ## Removido / migrado

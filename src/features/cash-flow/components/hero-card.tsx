@@ -312,7 +312,7 @@ export function HeroCard({ view }: { view: HeroView }) {
 }
 
 /**
- * As compras feitas antes do mês que já estão nas faturas dele: contam como "já presos" na barra e,
+ * As compras feitas antes do mês que já estão nas faturas dele: são o "pós-fechamento" da barra e,
  * na página Gastos, aparecem no mês em que foram feitas.
  */
 function EarlierPurchasesDialog({

@@ -40,7 +40,9 @@ describe("monthBarShares", () => {
 
   it("os trechos somam 1 e o livre é o que sobra do teto", () => {
     const shares = monthBarShares(december)!;
-    expect(shares.launched + shares.pending + shares.fresh + shares.free).toBeCloseTo(1, 10);
+    expect(
+      shares.launched + shares.pending + shares.earlier + shares.fresh + shares.free,
+    ).toBeCloseTo(1, 10);
     expect(shares.free).toBeCloseTo(888.49 / 7829.16, 4);
     expect(shares.over).toBe(false);
   });
@@ -60,21 +62,27 @@ describe("monthBarShares", () => {
     })!;
     expect(shares.free).toBe(0);
     expect(shares.over).toBe(true);
-    expect(shares.launched + shares.pending + shares.fresh).toBeCloseTo(1, 10);
+    expect(shares.launched + shares.pending + shares.earlier + shares.fresh).toBeCloseTo(1, 10);
   });
 
-  it("as compras de antes do mês engrossam o preso e saem do gasto do mês, sem mudar o livre", () => {
+  it("as compras de antes do mês têm o seu trecho e saem do gasto do mês, sem mudar o livre", () => {
     const shares = monthBarShares({ ...december, earlier: 3358.52 })!;
-    expect(shares.launched).toBeCloseTo((2623.74 + 3358.52) / 7829.16, 6);
+    expect(shares.launched).toBeCloseTo(2623.74 / 7829.16, 6);
+    expect(shares.earlier).toBeCloseTo(3358.52 / 7829.16, 6);
     expect(shares.fresh).toBeCloseTo(458.41 / 7829.16, 6);
     expect(shares.free).toBeCloseTo(888.49 / 7829.16, 4);
-    expect(shares.launched + shares.pending + shares.fresh + shares.free).toBeCloseTo(1, 10);
+    expect(
+      shares.launched + shares.pending + shares.earlier + shares.fresh + shares.free,
+    ).toBeCloseTo(1, 10);
   });
 
   it("`earlier` nunca passa do gasto novo", () => {
     const shares = monthBarShares({ ...december, earlier: 99999 })!;
     expect(shares.fresh).toBe(0);
-    expect(shares.launched + shares.pending + shares.fresh + shares.free).toBeCloseTo(1, 10);
+    expect(shares.earlier).toBeCloseTo(3816.93 / 7829.16, 6);
+    expect(
+      shares.launched + shares.pending + shares.earlier + shares.fresh + shares.free,
+    ).toBeCloseTo(1, 10);
   });
 
   it("sem teto, a barra é só o consumo e não marca excesso", () => {

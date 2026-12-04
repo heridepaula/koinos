@@ -33,10 +33,9 @@ function Swatch({ className }: { className: string }) {
 }
 
 /**
- * A barra do mês, no topo: o teto inteiro dividido em já presos (parcelas e compras feitas antes do
- * mês, que já estão nas faturas dele), gasto do mês e livre. Sem nada preso não aparece: não há o
- * que mostrar. A nota "Listrado" só aparece quando parte das parcelas já caiu: com todas pendentes
- * ela repetiria "de parcelas".
+ * A barra do mês, no topo: o teto inteiro dividido em parcelados, pós-fechamento (compras feitas
+ * antes do mês, que já estão nas faturas dele), gasto do mês e livre. Sem nada preso não aparece: não
+ * há o que mostrar. A nota "Listrado" só aparece quando parte das parcelas já caiu.
  */
 export function MonthBar({
   ceiling,
@@ -67,14 +66,19 @@ export function MonthBar({
     earlier,
   });
   if (!shares) return null;
-  const held = installments + earlier;
   const fresh = Math.max(0, newSpend - earlier);
   const free = Math.max(0, (ceiling ?? 0) - installments - newSpend);
+  const partlyPending = shares.pending > 0 && pending < installments;
+  const installmentsSwatch = partlyPending
+    ? HELD_PARTLY_STRIPED
+    : shares.pending > 0
+      ? PENDING_STRIPES
+      : "bg-chart-5";
   return (
     <div className="grid gap-2">
       <div
         role="img"
-        aria-label={`Já presos ${formatBRL(held)}, gasto do mês ${formatBRL(fresh)}${
+        aria-label={`Parcelados ${formatBRL(installments)}, pós-fechamento ${formatBRL(earlier)}, gasto do mês ${formatBRL(fresh)}${
           ceiling !== null && free > 0 ? `, livre ${formatBRL(free)}` : ""
         }`}
         className={cn(
@@ -90,14 +94,36 @@ export function MonthBar({
               style={{ width: pct(shares.pending) }}
             />
           ) : null}
+          {shares.earlier > 0 ? (
+            <span className="h-full bg-chart-4" style={{ width: pct(shares.earlier) }} />
+          ) : null}
           <span className="h-full bg-chart-1" style={{ width: pct(shares.fresh) }} />
         </div>
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-footnote text-muted-foreground tabular-nums">
-        <span>
-          <Swatch className={shares.pending > 0 ? HELD_PARTLY_STRIPED : "bg-chart-5"} />
-          <span className="font-medium text-foreground">{money(held)}</span> já presos
-        </span>
+        {installments > 0 ? (
+          <span>
+            <Swatch className={installmentsSwatch} />
+            <span className="font-medium text-foreground">{money(installments)}</span> parcelados
+          </span>
+        ) : null}
+        {earlier > 0 ? (
+          <span title="Compras feitas depois do fechamento da fatura anterior">
+            <Swatch className="bg-chart-4" />
+            <span className="font-medium text-foreground">{money(earlier)}</span>{" "}
+            {onShowEarlier ? (
+              <button
+                type="button"
+                onClick={onShowEarlier}
+                className="rounded-md underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-3"
+              >
+                pós-fechamento
+              </button>
+            ) : (
+              "pós-fechamento"
+            )}
+          </span>
+        ) : null}
         <span>
           <Swatch className="bg-chart-1" />
           <span className="font-medium text-foreground">{money(fresh)}</span> gasto do mês
@@ -107,23 +133,6 @@ export function MonthBar({
             <Swatch className="bg-muted ring-1 ring-border" />
             <span className="font-medium text-foreground">{money(free)}</span> livre
           </span>
-        ) : null}
-      </p>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-footnote text-muted-foreground tabular-nums">
-        {installments > 0 ? <span>{money(installments)} de parcelas</span> : null}
-        {installments > 0 && earlier > 0 ? <span aria-hidden="true">·</span> : null}
-        {earlier > 0 ? (
-          onShowEarlier ? (
-            <button
-              type="button"
-              onClick={onShowEarlier}
-              className="rounded-md underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-3"
-            >
-              {money(earlier)} de compras de antes do mês
-            </button>
-          ) : (
-            <span>{money(earlier)} de compras de antes do mês</span>
-          )
         ) : null}
       </p>
       {showPending && pending > 0 && pending < installments ? (
