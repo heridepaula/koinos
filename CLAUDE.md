@@ -116,6 +116,7 @@ Koinos is a single-owner dashboard for a Brazilian portfolio of FIIs (REITs) and
 
 - Specs go in `docs/superpowers/specs`.
 - Checks: `format:check`, `lint`, `typecheck`, `test`, `build`.
+- **Implementation cycle:** when the owner approves a design or plan, run the `ciclo-implementacao` skill (Planner, Implementer, Reviewer) without waiting to be asked. Its step 0 sizes the change and, if it is small, does it directly in the main session. Stop before the commit and ask (a push to `main` deploys).
 - A visual change is opened with the Claude in Chrome tools (`mcp__claude-in-chrome__*`, the owner's choice of 2026-11-28), never the chrome-devtools MCP. Vercel MCP only when the owner asks about a deploy.
 - **Hook:** `.claude/settings.json` runs ESLint on each edited file under `src` and returns only the errors. Don't run `lint` after every edit; `typecheck` and the tests run once per step.
 

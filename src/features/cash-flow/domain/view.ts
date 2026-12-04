@@ -27,10 +27,12 @@ import {
   billLines,
   closedBills,
   monthPurchases,
+  openBills,
   type CardBillView,
   type CardItemView,
 } from "./card-month";
-import { cashFlowMonths, spendingOf, type CashMonth } from "./cash-month";
+import { cashFlowMonths, type CashMonth } from "./cash-month";
+import { ceilingSpending, type CeilingSpending } from "./ceiling-spending";
 import { buildCategories } from "./categories";
 import { cashFlowHistory, type HistoryPoint } from "./insights";
 import { fromCents, toCents } from "./money";
@@ -135,7 +137,7 @@ export type ConfiguredCashFlowView = {
    * compras e os gastos do mês um a um, para a página Gastos e o card Para onde foi.
    */
   byPurchase: { history: HistoryPoint[]; items: SpendItem[]; cardItems: CardItemView[] };
-  /** Consumo pelas compras ÷ teto; nulo sem teto. */
+  /** O consumo contra o teto (`spending.consumption`) ÷ teto; nulo sem teto. */
   budgetUse: number | null;
   freedom: FreedomSummary;
   /** Só no mês atual, com o mês anterior ainda sem decisão. */
@@ -153,8 +155,11 @@ export type ConfiguredCashFlowView = {
   earliestEntryMonth: string | null;
   /** Falta o rendimento da carteira para o custo de oportunidade: a view busca e monta de novo. */
   needsYield: boolean;
-  /** O consumo do mês pelas compras (lançamentos + compras no cartão): o card do ritmo. */
-  spending: { consumption: number; fixed: number };
+  /**
+   * O consumo contra o teto, pelas faturas (plano 2026-12-01-parcelas-no-teto): os lançamentos, os
+   * Pix e boletos, as faturas fechadas no mês e, no mês corrente, a fatura aberta estimada.
+   */
+  spending: CeilingSpending;
   /** As faturas que fecharam no mês visto e, com cartão conectado, as compras do mês. */
   cards: { bills: CardBillView[]; purchases: { amount: number; count: number } | null };
   /** Com conta conectada: as saídas da conta corrente no mês (Pix e boletos, spec cartões §12). */
@@ -310,9 +315,24 @@ export function buildCashFlowView(input: {
   const monthBills = bills.filter((bill) => monthKeyOfTradeDate(bill.closedOn) === month);
   const book = groupBook(cards.merchantRules ?? []);
   const spendItems = monthSpendItems({ entries, bills: monthBills, bank: monthBank, book });
-  const spent = spendingOf({
+  // A fatura aberta estimada só existe no mês corrente: num mês fechado não há fatura aberta.
+  const openCards =
+    isCurrent && connectedCards(cards)
+      ? openBills({
+          today,
+          connections: cards.connections,
+          bills: cards.bills,
+          transactions: cards.transactions,
+          rules: cards.rules,
+          categories,
+        })
+      : [];
+  const spent = ceilingSpending({
+    month,
     entries,
-    lines: [...cardPurchases.lines, ...monthBank],
+    bank: monthBank,
+    bills: monthBills,
+    openBills: openCards,
     categories,
   });
 
@@ -394,6 +414,7 @@ export function buildCashFlowView(input: {
           budget,
           consumption: spent.consumption,
           fixedConsumption: spent.fixed,
+          committed: spent.committed,
           day: today.getUTCDate(),
           daysInMonth: daysInMonth(month),
         })
@@ -425,7 +446,7 @@ export function buildCashFlowView(input: {
     earliestEntryMonth: firstEntry,
     needsYield:
       input.monthlyYield === null && (cashMonth.carryIn > 0 || pending?.kind === "SURPLUS"),
-    spending: { consumption: spent.consumption, fixed: spent.fixed },
+    spending: spent,
     cards: {
       bills: monthBills,
       purchases: connected ? { amount: cardPurchases.amount, count: cardPurchases.count } : null,

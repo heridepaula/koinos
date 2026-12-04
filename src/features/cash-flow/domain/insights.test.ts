@@ -23,6 +23,7 @@ const pacing = (status: Pacing["status"]): Pacing => ({
   available: 5_000,
   spent: 1_000,
   fixed: 0,
+  committed: 0,
   remaining: 4_000,
   daysLeft: 10,
   dailyTarget: 400,

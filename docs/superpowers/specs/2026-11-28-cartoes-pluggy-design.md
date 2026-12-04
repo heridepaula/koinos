@@ -203,6 +203,10 @@ O mapa cobre todos os `categoryId` da árvore da Pluggy de 2026-11-28 (os seguro
 
 ### 6.3 O ritmo e o "% do teto"
 
+> Substituído em 2026-12-01: o ritmo e o % do teto leem as faturas (as fechadas no mês mais a fatura
+> aberta estimada), não as compras do mês; as compras por data seguem em Gastos, no calendário e em
+> `cards.purchases` (plano `2026-12-01-parcelas-no-teto.md`).
+
 - O card "Ritmo de gastos" usa, em qualquer mês, o consumo do mês **pelas compras**: os lançamentos de
   consumo do mês + as compras do mês no cartão (§5.4) pelas categorias (com as contas fixas, como a
   escola parcelada no cartão) − os reembolsos que abatem (convênio), piso 0. As faturas fechadas
@@ -497,4 +501,3 @@ resgates de pontos, e os créditos da B3, resgates de CDB e Pix entre contas do 
 **Tela:** a linha "Entradas da conta" em Lançamentos (as que contam, com o total, e as ignoradas),
 que abre a folha com as duas listas; tocar numa entrada escolhe a categoria de entrada ou "ignorar",
 só dela ou das próximas do mesmo pagador (`setInflowCategoryAction`).
-

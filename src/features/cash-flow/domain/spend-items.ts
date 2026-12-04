@@ -1,4 +1,4 @@
-import type { CardBillView, CardItemView } from "./card-month";
+import { isCarriedInstallment, type CardBillView, type CardItemView } from "./card-month";
 import { normalizeName } from "./categories";
 import { CONSUMPTION_GROUPS } from "./insights";
 import { EMPTY_BOOK, merchantGroup, type GroupBook } from "./merchant-groups";
@@ -228,7 +228,7 @@ export function carriedInstallments(
 ): number {
   const cents = items
     .filter((item) => item.source === "CARTAO" && item.amount > 0)
-    .filter((item) => Number(item.installment?.split("/")[0] ?? "1") >= 2)
+    .filter((item) => isCarriedInstallment(item.installment))
     .filter((item) => {
       const category = categories.get(item.category);
       return CONSUMPTION_GROUPS.includes(category?.direction === "OUT" ? category.group : "estilo");

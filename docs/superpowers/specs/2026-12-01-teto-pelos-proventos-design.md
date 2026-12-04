@@ -44,3 +44,45 @@ mês ainda", sem ritmo, apesar de já haver gasto.
 
 Classificar o salário e as TEDs da Caixa (o dono faz em "Entradas da conta"); mudar o replay, a
 reserva ou a virada.
+
+## Adendo de 2026-12-01: as parcelas no teto
+
+**Pedido do dono, literal:**
+
+- "dezembro não está contemplando as parcelas da fatura?"
+- "Não esqueça que fatura fechada vale mais que parcelas e gastos no mês."
+- "Mesmo assim, precisamos evidenciar na fatura quanto veio de gasto novo e quanto veio de parcelas já
+  feitas."
+
+**Regra (c), a escolhida:** o teto lê o mês pelas faturas, como o replay. O consumo do mês M é os
+lançamentos manuais, mais os Pix e boletos por data, mais as faturas fechadas em M (`billLines`), mais,
+só no mês corrente, a fatura aberta estimada de cada cartão (o lançado no ciclo aberto e as parcelas
+antigas que ainda vão cair). Um mês fechado fica igual a `cashMonth.consumption`. O replay não mudou
+(opção A). A fatura mostra o gasto novo, as parcelas já feitas e os outros da fatura, e o topo ganha a
+mesma divisão.
+
+**Exemplo de dupla contagem (BLACK fecha no dia 23; fatura `bn` de 23/11 com R$ 100 de 28/10, R$ 200 de
+10/11 e a parcela 2/3 do COLCHAO de R$ 50 datada de 15/09; R$ 300 de 26/11 no ciclo aberto):**
+
+| Mês | Hoje (por data) | (a) | (c) escolhida |
+| --- | --- | --- | --- |
+| Set | 3.000 + 50 = 3.050 | 3.050 | **3.000** |
+| Out | 500 + 100 = 600 | 600 | **500** |
+| Nov | 3.000 + 200 + 300 = 3.500 | 3.000 + 350 + 300 = 3.650 | **3.000 + 350 = 3.350** |
+| Dez (em 01/12) | 0, sem parcela | 0 + 50 = 50 | **300 + 50 = 350** |
+| Dez (em 24/12, `bd` fechada com 300 + 3/3) | 0 | 350 (a fatura real) | **350** (a fatura real) |
+| Soma do cartão | 700, em meses errados | 1.000 | **700** |
+
+**Perguntas do plano (§9), todas aprovadas pelo dono:**
+
+1. O ritmo e o % do teto leem as faturas, não as compras por data; a página Gastos e o calendário seguem
+   pela data da compra.
+2. Em dezembro entram as compras desde o último fechamento; novembro não as conta.
+3. Depois que um cartão fecha dentro do mês, as compras novas nele contam no mês seguinte, e o topo diz
+   "R$ X já assumidos para <mês seguinte>" (sem a frase quando X = 0).
+4. "Outros da fatura" é a terceira parte, separada do gasto novo e das parcelas.
+5. A curva do ritmo trata o comprometido como as contas fixas.
+6. A fatura aberta como linha nos lançamentos fica para depois.
+
+O dono escolheu também `>=` para as compras PENDING sem fatura no dia do fechamento (as órfãs): entram
+no ciclo aberto. Ver `docs/superpowers/plans/2026-12-01-parcelas-no-teto.md`.

@@ -115,8 +115,9 @@ export function CardConnections({
         ) : null}
       </div>
       <p className="text-footnote text-muted-foreground">
-        A fatura fechada entra no mês do fechamento, por categoria; as compras do mês entram no
-        ritmo diário. A Pluggy atualiza os dados uma vez por dia.
+        A fatura fechada entra no mês do fechamento, por categoria; o ritmo do mês corrente soma a
+        fatura aberta estimada (o lançado no ciclo e as parcelas por vir). A Pluggy atualiza os
+        dados uma vez por dia.
       </p>
       {!enabled ? (
         <p className="text-footnote text-muted-foreground">

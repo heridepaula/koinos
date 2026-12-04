@@ -5,8 +5,9 @@ import { CONSUMPTION_GROUPS } from "./insights";
 import { fromCents, toCents } from "./money";
 import type { CashEntry, CategoryDef } from "./types";
 
-// O calendário do mês (comitê de 2026-11-29): o consumo de cada dia, pela mesma conta do ritmo
-// (os lançamentos do mês com as compras do cartão pela data e os Pix e boletos da conta).
+// O calendário do mês (comitê de 2026-11-29): o consumo de cada dia, pela data da compra
+// (os lançamentos do mês com as compras do cartão e os Pix e boletos da conta). Não é o ritmo: ele usa
+// `ceilingSpending`.
 
 export type DaySpendItem = {
   id: string;

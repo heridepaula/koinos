@@ -71,6 +71,27 @@ export function CardBillDialog({
         <ResponsiveDialogBody className="grid gap-6">
           <section className="grid divide-y divide-border/60">
             <Row label="Gasto da fatura" value={money(bill.spending)} note="O que entra no mês." />
+            {bill.split.installments > 0 ? (
+              <>
+                <Row
+                  label="Gasto novo"
+                  value={money(bill.split.newSpend)}
+                  note="Compras à vista e 1ª parcela das compras deste ciclo."
+                />
+                <Row
+                  label="Parcelas já feitas"
+                  value={money(bill.split.installments)}
+                  note="Da 2ª parcela em diante, de compras de faturas anteriores."
+                />
+              </>
+            ) : null}
+            {bill.other !== 0 ? (
+              <Row
+                label="Outros da fatura"
+                value={money(bill.other)}
+                note="Cobrado pelo banco sem aparecer como compra. Entra em Outros gastos."
+              />
+            ) : null}
             <Row label="Total a pagar no banco" value={money(bill.totalAmount)} />
             {bill.paidBefore > 0 ? (
               <p className="py-1.5 text-footnote text-muted-foreground">
@@ -83,13 +104,6 @@ export function CardBillDialog({
                 label="Repasses"
                 value={money(bill.passThrough)}
                 note="Compras para outras pessoas, devolvidas e adiantadas na fatura: fora do gasto."
-              />
-            ) : null}
-            {bill.other !== 0 ? (
-              <Row
-                label="Outros da fatura"
-                value={money(bill.other)}
-                note="Cobrado pelo banco sem aparecer como compra. Entra em Outros gastos."
               />
             ) : null}
             {!bill.reconciled ? (

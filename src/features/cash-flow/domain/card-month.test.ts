@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CardBill, CardTransaction } from "@/features/credit-cards";
 import { buildCategories } from "./categories";
-import { bankOutflows, billLines, closedBills, monthPurchases } from "./card-month";
+import {
+  bankOutflows,
+  billLines,
+  closedBills,
+  isCarriedInstallment,
+  monthPurchases,
+  openBills,
+} from "./card-month";
 
 const CATS = buildCategories([], []);
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -111,6 +118,15 @@ describe("closedBills", () => {
     ]);
   });
 
+  it("a fatura em partes: gasto novo, parcelas já feitas e outros somam o gasto", () => {
+    const [view] = run();
+    expect(view!.split).toEqual({ newSpend: 8947.96, installments: 208.05 });
+    const cents = (value: number) => Math.round(value * 100);
+    expect(cents(view!.split.newSpend) + cents(view!.split.installments) + cents(view!.other)).toBe(
+      cents(view!.spending),
+    );
+  });
+
   it("billLines leva os outros da fatura a Outros gastos", () => {
     const [view] = run();
     expect(billLines(view!).at(-1)).toEqual({ category: "outros-gastos", amount: 36.5 });
@@ -150,6 +166,8 @@ describe("repasse (§13)", () => {
     expect(view!.spending).toBe(plain!.spending - 300);
     expect(view!.passThrough).toBe(300);
     expect(view!.other).toBe(plain!.other);
+    expect(view!.split).toEqual({ newSpend: 8947.96, installments: 208.05 });
+    expect(plain!.split.newSpend).toBe(9247.96);
     expect(view!.lines.some((line) => line.category === "transporte")).toBe(false);
     expect(view!.items.find((item) => item.id === recharge.id)?.passThrough).toBe(true);
   });
@@ -164,6 +182,123 @@ describe("repasse (§13)", () => {
     });
     expect(passed.amount).toBe(base.amount - 300);
     expect(passed.count).toBe(base.count - 1);
+  });
+});
+
+describe("isCarriedInstallment", () => {
+  it("da parcela 2 em diante, pelo número", () => {
+    expect(isCarriedInstallment(null)).toBe(false);
+    expect(isCarriedInstallment("1/10")).toBe(false);
+    expect(isCarriedInstallment("2/10")).toBe(true);
+    expect(isCarriedInstallment("10/10")).toBe(true);
+  });
+});
+
+describe("openBills", () => {
+  const OPEN = [
+    tx(null, 120, { date: day("2026-11-25") }),
+    tx(null, -20, { date: day("2026-11-26"), categoryId: "08040000" }),
+    tx(null, 99.9, {
+      date: day("2026-11-27"),
+      description: "TV",
+      installment: { number: 1, total: 10 },
+    }),
+  ];
+  const open = (patch: Partial<Parameters<typeof openBills>[0]> = {}) =>
+    openBills({
+      today: day("2026-11-28"),
+      connections: [INTER],
+      bills: [B2, B3],
+      transactions: [...TXS, ...OPEN],
+      rules: [],
+      categories: CATS,
+      ...patch,
+    });
+  const REPOSTED = {
+    description: "LOJA",
+    categoryId: "07020003",
+    installment: { number: 3, total: 10 },
+  };
+
+  it("a fatura aberta: o lançado no ciclo e a parcela que ainda vai cair", () => {
+    const views = open();
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({
+      card: "BLACK",
+      institution: "BANCO INTER",
+      month: "2026-12",
+      lastClosedOn: day("2026-11-23"),
+      pending: [
+        { description: "LOJA", category: "educacao", amount: 208.05, number: 3, total: 10 },
+      ],
+      lines: [
+        { category: "mercado", amount: 219.9 },
+        { category: "educacao", amount: 208.05 },
+        { category: "compras", amount: -20 },
+      ],
+      spending: 407.95,
+      split: { newSpend: 199.9, installments: 208.05 },
+    });
+    expect(views[0]!.items).toHaveLength(3);
+    expect(JSON.stringify(views)).not.toContain('"b3"');
+  });
+
+  it("a parcela relançada com data nova conta uma vez", () => {
+    const [view] = open({
+      transactions: [...TXS, ...OPEN, tx(null, 208.05, { ...REPOSTED, date: day("2026-11-25") })],
+    });
+    expect(view!.pending).toEqual([]);
+    expect(view!.items).toHaveLength(4);
+    expect(view!.spending).toBe(407.95);
+    expect(view!.split.installments).toBe(208.05);
+  });
+
+  it("a parcela relançada com data antiga fica fora dos itens e a projeção continua", () => {
+    const [view] = open({
+      transactions: [...TXS, ...OPEN, tx(null, 208.05, { ...REPOSTED, date: day("2026-09-10") })],
+    });
+    expect(view!.items).toHaveLength(3);
+    expect(view!.pending).toHaveLength(1);
+    expect(view!.spending).toBe(407.95);
+  });
+
+  it("o repasse no ciclo fica de fora", () => {
+    const [view] = open({
+      transactions: [
+        ...TXS,
+        ...OPEN,
+        tx(null, 300, {
+          date: day("2026-11-25"),
+          merchantKey: "BILHUNICO",
+          categoryId: "19020000",
+        }),
+        tx(null, -300, { kind: "PAYMENT", date: day("2026-11-25") }),
+      ],
+      rules: [{ scope: "MERCHANT", key: "BILHUNICO", category: "repasse-adiantado" }],
+    });
+    expect(view!.spending).toBe(407.95);
+    expect(view!.lines.some((line) => line.category === "transporte")).toBe(false);
+  });
+
+  it("a fatura atrasada na Pluggy conta no mês corrente", () => {
+    const [view] = open({ bills: [B2], today: day("2026-12-01"), transactions: TXS });
+    expect(view!.month).toBe("2026-12");
+    expect(view!.spending).toBe(9156.01);
+    expect(view!.pending).toEqual([]);
+  });
+
+  it("sem nada lançado, a fatura existe só pela parcela por vir", () => {
+    const [view] = open({ transactions: TXS });
+    expect(view).toMatchObject({
+      items: [],
+      spending: 208.05,
+      split: { newSpend: 0, installments: 208.05 },
+    });
+    expect(view!.pending).toHaveLength(1);
+  });
+
+  it("sem nada no ciclo e sem parcela por vir, não há fatura aberta", () => {
+    expect(open({ bills: [B2], transactions: [TXS[5]!] })).toEqual([]);
   });
 });
 

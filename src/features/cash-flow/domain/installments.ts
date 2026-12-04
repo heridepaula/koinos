@@ -1,13 +1,8 @@
-import {
-  billClosingDay,
-  type CardAccount,
-  type CardBill,
-  type CardTransaction,
-} from "@/features/credit-cards";
-import { addMonths, monthKeyOfTradeDate } from "@/shared/lib/time";
+import type { CardAccount, CardBill, CardTransaction } from "@/features/credit-cards";
+import { addMonths } from "@/shared/lib/time";
+import { cardCycles } from "./card-cycle";
 import { cardCategoryOf, type CardRule } from "./card-categories";
 import { fromCents, toCents } from "./money";
-import { passThroughIds } from "./pass-through";
 import type { CategoryDef } from "./types";
 
 // As parcelas a vencer (spec 2026-11-29-parcelas-a-vencer): o que as compras parceladas já
@@ -45,20 +40,6 @@ export type InstallmentOutlook = {
   purchases: number;
 };
 
-type Pending = {
-  tx: CardTransaction;
-  card: string;
-  /** O mês da fatura em que cai a primeira parcela ainda a pagar, e qual parcela é. */
-  firstMonth: string;
-  firstNumber: number;
-};
-
-const plain = (text: string) => text.replace(/\s+/g, " ").trim().toUpperCase();
-
-/** A mesma compra parcelada, de fatura em fatura: a descrição, o valor da parcela e o total. */
-const purchaseKey = (tx: CardTransaction) =>
-  `${tx.accountId}|${plain(tx.description)}|${toCents(Math.abs(tx.amount))}|${tx.installment?.total}`;
-
 export function installmentOutlook(input: {
   today: Date;
   accounts: readonly CardAccount[];
@@ -67,60 +48,7 @@ export function installmentOutlook(input: {
   rules: readonly CardRule[];
   categories: ReadonlyMap<string, CategoryDef>;
 }): InstallmentOutlook {
-  const passThrough = passThroughIds(input.transactions, input.rules);
-  const parceled = (tx: CardTransaction) =>
-    tx.accountType !== "BANK" &&
-    tx.kind === "CHARGE" &&
-    tx.installment !== null &&
-    tx.installment.total > 1 &&
-    !passThrough.has(tx.id);
-  const pending: Pending[] = [];
-  const currentMonth = monthKeyOfTradeDate(input.today);
-
-  for (const account of input.accounts.filter((item) => item.type === "CREDIT")) {
-    const ofAccount = input.transactions.filter((tx) => tx.accountId === account.accountId);
-    const closed = input.bills
-      .filter((bill) => bill.accountId === account.accountId)
-      .map((bill) => ({ bill, closedOn: billClosingDay(bill, ofAccount) }))
-      .filter((item) => item.closedOn <= input.today)
-      .sort((a, b) => b.closedOn.getTime() - a.closedOn.getTime());
-    const last = closed[0];
-    // Sem fatura fechada, a próxima fatura é a do mês corrente.
-    const baseMonth = last ? monthKeyOfTradeDate(last.closedOn) : addMonths(currentMonth, -1);
-    const closedIds = new Set(closed.map((item) => item.bill.billId));
-    const projected = new Set<string>();
-
-    for (const tx of ofAccount.filter(
-      (item) => last && item.billId === last.bill.billId && parceled(item),
-    )) {
-      const { number, total } = tx.installment!;
-      if (number >= total) continue;
-      pending.push({
-        tx,
-        card: account.name,
-        firstMonth: addMonths(baseMonth, 1),
-        firstNumber: number + 1,
-      });
-      // As parcelas seguintes desta compra, se o banco já as lançar na fatura aberta, não somam de novo.
-      for (let next = number + 1; next <= total; next += 1)
-        projected.add(`${purchaseKey(tx)}#${next}`);
-    }
-
-    // A fatura aberta: o que não está em nenhuma fatura fechada, depois do último fechamento.
-    for (const tx of ofAccount.filter(
-      (item) =>
-        parceled(item) && !closedIds.has(item.billId ?? "") && (!last || item.date > last.closedOn),
-    )) {
-      const { number } = tx.installment!;
-      if (projected.has(`${purchaseKey(tx)}#${number}`)) continue;
-      pending.push({
-        tx,
-        card: account.name,
-        firstMonth: addMonths(baseMonth, 1),
-        firstNumber: number,
-      });
-    }
-  }
+  const pending = cardCycles(input).flatMap((cycle) => cycle.pending);
 
   const months = new Map<string, { cents: number; items: InstallmentItem[] }>();
   let total = 0;

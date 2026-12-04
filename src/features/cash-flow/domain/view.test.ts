@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "@/features/transactions";
 import type { CashEntry, CashFlowSettings, DividendCredit } from "./types";
 import { cashFlowHistory } from "./insights";
+import { pendingTurnover } from "./turnover";
 import { monthlyDividends } from "./test-support";
 import { buildCashFlowView, cardsSince, replayCashFlow } from "./view";
 
@@ -360,12 +361,23 @@ describe("os cartões na tela", () => {
     ],
   };
 
-  it("o ritmo de novembro usa as compras de novembro, não a fatura de 23/11", () => {
+  it("o teto de novembro usa a fatura de 23/11, não as compras de novembro", () => {
     const nov = view({ cards, dividends: YEAR });
     expect(nov.cashMonth.outflows).toBe(5_000);
     expect(nov.cashMonth.cardBills).toBe(2_000);
-    expect(nov.spending).toEqual({ consumption: 3_800, fixed: 3_000 });
-    expect(nov.pacing?.spent).toBe(3_800);
+    // A compra de 25/10 já estava decidida antes de novembro; a de 26/11 é da fatura de dezembro.
+    expect(nov.spending).toEqual({
+      consumption: 5_000,
+      fixed: 3_000,
+      newSpend: 5_000,
+      installments: 0,
+      pending: 0,
+      committed: 1_500,
+      deferred: { month: "2026-12", amount: 300 },
+    });
+    expect(nov.spending.consumption).toBe(nov.cashMonth.consumption);
+    expect(nov.pacing?.spent).toBe(5_000);
+    expect(nov.pacing?.committed).toBe(1_500);
     expect(nov.cards.purchases).toEqual({ amount: 800, count: 2 });
     expect(nov.cards.bills.map((b) => [b.id, b.spending, b.card])).toEqual([
       ["doc-b1", 2_000, "BLACK"],
@@ -381,20 +393,21 @@ describe("os cartões na tela", () => {
     };
     const nov = view({ cards: { ...cards, transactions: [...cards.transactions, pix] } });
     expect(nov.cashMonth.outflows).toBe(5_060);
-    expect(nov.spending.consumption).toBe(3_860);
+    expect(nov.spending.consumption).toBe(5_060);
     expect(nov.bank).toMatchObject({ amount: 60, count: 1 });
     expect(nov.bank?.items.map((i) => [i.amount, i.category])).toEqual([[60, "outros-gastos"]]);
     expect(view({ cards }).bank).toMatchObject({ amount: 0, count: 0 });
   });
 
-  it("o uso do teto de outubro (fechado) usa as compras de outubro", () => {
+  it("o uso do teto de outubro (fechado) usa as faturas fechadas em outubro", () => {
     const oct = view({
       cards,
       requestedMonth: "2026-10",
       dividends: [{ paidAt: day("2026-10-15"), amount: 4_500 }],
     });
-    expect(oct.spending.consumption).toBe(2_250);
-    expect(oct.budgetUse).toBe(2_250 / 4_500);
+    // Nenhuma fatura fechou em outubro: a de 25/10 está na de novembro e a de 12/10 é órfã.
+    expect(oct.spending.consumption).toBe(500);
+    expect(oct.budgetUse).toBe(500 / 4_500);
     expect(oct.cards.bills).toEqual([]);
   });
 
@@ -417,11 +430,214 @@ describe("os cartões na tela", () => {
     const plain = view();
     expect(plain.cards).toEqual({ bills: [], purchases: null });
     expect(plain.bank).toBeNull();
-    expect(plain.spending).toEqual({ consumption: 3_000, fixed: 3_000 });
+    expect(plain.spending).toEqual({
+      consumption: 3_000,
+      fixed: 3_000,
+      newSpend: 3_000,
+      installments: 0,
+      pending: 0,
+      committed: 0,
+      deferred: null,
+    });
     expect(plain.cardSetup).toEqual({ enabled: false, connections: [] });
   });
 
   it("cardsSince: o 1º dia de 12 meses antes do início", () => {
     expect(cardsSince("2026-11")).toEqual(day("2025-11-01"));
+  });
+
+  describe("as parcelas no teto (pedido de 2026-12-01)", () => {
+    const DIV = monthlyDividends("2025-12", 12, 7_812);
+    const DEC1 = new Date("2026-12-01T15:00:00Z");
+    const DEC24 = new Date("2026-12-24T15:00:00Z");
+    const DEC20 = new Date("2026-12-20T15:00:00Z");
+    const amazonConn = {
+      ...card,
+      id: "c2",
+      label: "AMAZON",
+      accounts: [{ accountId: "amazon", type: "CREDIT", name: "AMAZON", brand: "VISA" }],
+    };
+    const pbill = (
+      billId: string,
+      closing: string,
+      due: string,
+      total: number,
+      accountId = "card",
+    ) => ({
+      id: `doc-${billId}`,
+      billId,
+      accountId,
+      dueDate: day(due),
+      closingDate: day(closing),
+      totalAmount: total,
+      minimumPayment: null,
+    });
+    const ptx = (
+      iso: string,
+      amount: number,
+      billId: string | null,
+      patch: Record<string, unknown> = {},
+    ) => ({ ...tx(iso, amount, billId), ...patch });
+    const bn = pbill("bn", "2026-11-23", "2026-12-01", 350);
+    const p1 = ptx("2026-10-28", 100, "bn");
+    const p2 = ptx("2026-11-10", 200, "bn");
+    const colchao = {
+      description: "COLCHAO",
+      merchantKey: "COLCHAO",
+      categoryId: "08040000",
+      installment: { number: 2, total: 3 },
+    };
+    const p3 = ptx("2026-09-15", 50, "bn", colchao);
+    const p4 = ptx("2026-11-26", 300, null);
+    const third = { ...colchao, installment: { number: 3, total: 3 } };
+    const pcards = (
+      transactions: unknown[],
+      extra: { bills?: unknown[]; connections?: unknown[] } = {},
+    ) =>
+      ({
+        enabled: true,
+        connections: extra.connections ?? [card],
+        bills: [bn, ...(extra.bills ?? [])],
+        rules: [],
+        transactions,
+      }) as never;
+    const at = (now: Date, month: string | null, cardsInput: never) =>
+      view({ now, requestedMonth: month, cards: cardsInput, dividends: DIV });
+    const base = [p1, p2, p3, p4];
+    const twoCards = () => {
+      const a1 = pbill("a1", "2026-11-16", "2026-12-01", 120, "amazon");
+      const a2 = pbill("a2", "2026-12-16", "2027-01-01", 40, "amazon");
+      const amazon = (iso: string, amount: number, billId: string | null) =>
+        ptx(iso, amount, billId, { accountId: "amazon" });
+      return pcards(
+        [
+          ...base,
+          amazon("2026-11-05", 120, "a1"),
+          amazon("2026-11-20", 40, "a2"),
+          amazon("2026-12-18", 25, null),
+        ],
+        { bills: [a1, a2], connections: [card, amazonConn] },
+      );
+    };
+
+    it("dezembro em 01/12: a fatura aberta traz o lançado e a parcela por vir", () => {
+      const dec = at(DEC1, null, pcards(base));
+      expect(dec.spending).toEqual({
+        consumption: 350,
+        fixed: 0,
+        newSpend: 300,
+        installments: 50,
+        pending: 50,
+        committed: 350,
+        deferred: null,
+      });
+      expect(dec.pacing).toMatchObject({
+        available: 7_812,
+        spent: 350,
+        remaining: 7_462,
+        daysLeft: 31,
+        dailyTarget: 240.7,
+        committed: 350,
+      });
+      expect(dec.pacing?.expected).toBeCloseTo((35_000 + 746_200 / 31) / 781_200, 10);
+    });
+
+    it("novembro em 01/12: o mesmo número do replay, com a fatura em partes", () => {
+      const nov = at(DEC1, "2026-11", pcards(base));
+      expect(nov.spending.consumption).toBe(3_350);
+      expect(nov.spending.consumption).toBe(nov.cashMonth.consumption);
+      expect(nov.spending.fixed).toBe(nov.cashMonth.fixedConsumption);
+      expect(nov.spending.fixed).toBe(3_000);
+      expect(nov.spending.installments).toBe(50);
+      expect(nov.spending.installments).toBe(nov.carriedInstallments);
+      expect(nov.budgetUse).toBe(3_350 / 7_812);
+      expect(nov.cards.bills[0]!.split).toEqual({ newSpend: 300, installments: 50 });
+    });
+
+    it("setembro e outubro não ganham as compras das faturas de novembro", () => {
+      expect(at(DEC1, "2026-09", pcards(base)).spending.consumption).toBe(3_000);
+      expect(at(DEC1, "2026-10", pcards(base)).spending.consumption).toBe(500);
+    });
+
+    it("sem dupla contagem de um mês para o outro", () => {
+      const nov = at(DEC1, "2026-11", pcards(base));
+      const dec = at(DEC1, null, pcards(base));
+      // 100 + 200 + 50 + 300 de compras, mais 50 projetados.
+      expect(nov.spending.consumption - 3_000 + dec.spending.consumption).toBe(700);
+    });
+
+    it("a parcela relançada no ciclo aberto conta uma vez, com a data nova ou a antiga", () => {
+      const renewed = at(DEC1, null, pcards([...base, ptx("2026-11-25", 50, null, third)]));
+      expect(renewed.spending).toMatchObject({ consumption: 350, installments: 50, pending: 0 });
+      const old = at(DEC1, null, pcards([...base, ptx("2026-09-15", 50, null, third)]));
+      expect(old.spending).toMatchObject({ consumption: 350, pending: 50 });
+    });
+
+    it("depois do fechamento, a fatura real entra e as compras novas vão para o mês seguinte", () => {
+      const bd = pbill("bd", "2026-12-23", "2027-01-01", 350);
+      const closedTxs = [
+        p1,
+        p2,
+        p3,
+        ptx("2026-11-26", 300, "bd"),
+        ptx("2026-09-15", 50, "bd", third),
+        ptx("2026-12-24", 80, null),
+      ];
+      const input = pcards(closedTxs, { bills: [bd] });
+      expect(at(DEC24, null, input).spending).toMatchObject({
+        consumption: 350,
+        installments: 50,
+        pending: 0,
+        committed: 350,
+        deferred: { month: "2027-01", amount: 80 },
+      });
+      expect(at(DEC24, "2026-11", input).spending.consumption).toBe(3_350);
+    });
+
+    it("dois cartões, um fechado e outro aberto no mesmo mês", () => {
+      const input = twoCards();
+      const dec = at(DEC20, null, input);
+      expect(dec.spending.consumption).toBe(390);
+      expect(dec.spending.deferred).toEqual({ month: "2027-01", amount: 25 });
+      expect(at(DEC20, "2026-11", input).spending.consumption).toBe(3_470);
+    });
+
+    it("o replay não muda e o DTO não leva o id da Pluggy", () => {
+      const bd = pbill("bd", "2026-12-23", "2027-01-01", 350);
+      const scenarios = [
+        { now: DEC1, cards: pcards(base) },
+        { now: DEC24, cards: pcards([p1, p2, p3, ptx("2026-11-26", 300, "bd")], { bills: [bd] }) },
+        {
+          now: DEC1,
+          cards: pcards([...base, ptx("2026-11-25", 50, null, third)]),
+        },
+        { now: DEC20, cards: twoCards() },
+      ];
+      for (const { now, cards: cardsInput } of scenarios) {
+        const replay = replayCashFlow({
+          now,
+          settings: SETTINGS,
+          entries: ENTRIES,
+          customCategories: [],
+          dividends: DIV,
+          cards: cardsInput,
+        });
+        for (const m of ["2026-09", "2026-10", "2026-11"]) {
+          const seen = at(now, m, cardsInput);
+          expect(seen.cashMonth).toEqual(replay.months.find((item) => item.month === m));
+          expect(seen.history).toEqual(cashFlowHistory(replay.months, m));
+        }
+        const pending = pendingTurnover({
+          months: replay.months,
+          currentMonth: "2026-12",
+          startMonth: SETTINGS.startMonth,
+          reviewedThrough: SETTINGS.reviewedThrough,
+        });
+        const turnover = at(now, null, cardsInput).turnover;
+        expect(turnover === null).toBe(pending === null);
+        if (pending) expect(turnover).toMatchObject(pending);
+        expect(JSON.stringify(at(now, null, cardsInput))).not.toContain('"bn"');
+      }
+    });
   });
 });

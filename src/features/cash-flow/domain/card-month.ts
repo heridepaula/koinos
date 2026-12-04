@@ -7,12 +7,14 @@ import {
 } from "@/features/credit-cards";
 import { monthKeyOfTradeDate } from "@/shared/lib/time";
 import { cardCategoryOf, type CardRule } from "./card-categories";
+import { cardCycles, isSpending, purchaseKey } from "./card-cycle";
 import { fromCents, toCents } from "./money";
 import { passThroughIds } from "./pass-through";
 import type { CategoryDef } from "./types";
 
 // Os cartões no fluxo de caixa (spec cartões §6): a fatura fechada entra no mês do fechamento, por
-// categoria, e as compras do mês (pelo dia da compra) alimentam o ritmo diário.
+// categoria. As compras do mês (pelo dia da compra) alimentam só a página Gastos, o calendário e
+// `cards.purchases`; o ritmo usa `ceilingSpending` (faturas fechadas e a aberta estimada).
 
 /** Uma saída do cartão numa categoria; negativa quando os estornos passam das compras. */
 export type CardLine = { category: string; amount: number };
@@ -49,6 +51,8 @@ export type CardBillView = {
   /** Os repasses da fatura: já fora de `spending` e das linhas. */
   passThrough: number;
   reconciled: boolean;
+  /** newSpend + installments + other === spending. */
+  split: BillSplit;
   /** Por categoria, do maior para o menor. */
   lines: CardLine[];
   /** As compras e os estornos, do mais novo ao mais velho (os repasses também, marcados). */
@@ -62,9 +66,26 @@ type Categorize = {
   categories: ReadonlyMap<string, CategoryDef>;
 };
 
-/** Compra ou estorno do cartão (a conta corrente tem a regra dela, `bankOutflows`). */
-const isSpending = (tx: CardTransaction) =>
-  tx.accountType !== "BANK" && (tx.kind === "CHARGE" || tx.kind === "REFUND");
+/** "2/10" em diante: parcela de compra de fatura anterior (pelo número, nunca pela data). */
+export function isCarriedInstallment(installment: string | null): boolean {
+  return installment !== null && Number(installment.split("/")[0]) >= 2;
+}
+
+/** A fatura em partes: o gasto novo e as parcelas já feitas (o resto é `other`). */
+export type BillSplit = { newSpend: number; installments: number };
+
+const splitOf = (items: readonly CardItemView[], extraInstallments = 0): BillSplit => {
+  let total = extraInstallments;
+  let installments = extraInstallments;
+  for (const item of items) {
+    const cents = toCents(item.amount);
+    total += cents;
+    if (item.kind === "CHARGE" && cents > 0 && isCarriedInstallment(item.installment)) {
+      installments += cents;
+    }
+  }
+  return { newSpend: fromCents(total - installments), installments: fromCents(installments) };
+};
 
 /** Soma por categoria, em centavos, do maior para o menor (empate pela chave). */
 function linesOf(items: readonly { category: string; amount: number }[]): CardLine[] {
@@ -142,6 +163,7 @@ export function closedBills(
       other: fromCents(spent - itemized),
       passThrough: fromCents(passed),
       reconciled: spending.reconciled,
+      split: splitOf(items.filter((item) => !item.passThrough)),
       lines,
       items,
     });
@@ -151,6 +173,84 @@ export function closedBills(
   );
 }
 
+export type PendingItemView = {
+  description: string;
+  category: string;
+  amount: number;
+  number: number;
+  total: number;
+};
+
+export type OpenBillView = {
+  card: string;
+  institution: string | null;
+  /** O mês da fatura aberta (`CardCycle.openMonth`). */
+  month: string;
+  lastClosedOn: Date | null;
+  /** O já lançado no ciclo, sem repasse, do mais novo ao mais velho. */
+  items: CardItemView[];
+  /** As parcelas antigas que vão cair nesta fatura e ainda não foram lançadas. */
+  pending: PendingItemView[];
+  /** items + pending por categoria. */
+  lines: CardLine[];
+  spending: number;
+  split: BillSplit;
+};
+
+/**
+ * A fatura aberta estimada de cada cartão (plano 2026-12-01-parcelas-no-teto): o lançado no ciclo
+ * aberto mais as parcelas de compras antigas que vão cair nela e ainda não foram lançadas. Só os
+ * cartões com algum item ou alguma parcela por vir.
+ */
+export function openBills(
+  input: Categorize & {
+    today: Date;
+    connections: readonly CardConnectionInfo[];
+    bills: readonly CardBill[];
+    transactions: readonly CardTransaction[];
+  },
+): OpenBillView[] {
+  const views: OpenBillView[] = [];
+  const cycles = cardCycles({
+    today: input.today,
+    accounts: input.connections.flatMap((conn) => conn.accounts),
+    bills: input.bills,
+    transactions: input.transactions,
+    rules: input.rules,
+  });
+  for (const cycle of cycles) {
+    const connection = input.connections.find((conn) => conn.accounts.includes(cycle.account));
+    const card = cycle.account.name;
+    const items = cycle.open
+      .map((tx) => itemOf(tx, input))
+      .sort((a, b) => b.day.getTime() - a.day.getTime());
+    const pending: PendingItemView[] = cycle.pending
+      .filter((entry) => !cycle.posted.has(`${purchaseKey(entry.tx)}#${entry.firstNumber}`))
+      .map((entry) => ({
+        description: entry.tx.description,
+        category: cardCategoryOf(entry.tx, input.rules, input.categories),
+        amount: entry.tx.amount,
+        number: entry.firstNumber,
+        total: entry.tx.installment!.total,
+      }));
+    if (items.length === 0 && pending.length === 0) continue;
+    const lines = linesOf([...items, ...pending]);
+    const pendingCents = pending.reduce((sum, item) => sum + toCents(item.amount), 0);
+    views.push({
+      card,
+      institution: connection && connection.label !== card ? connection.label : null,
+      month: cycle.openMonth,
+      lastClosedOn: cycle.lastClosedOn,
+      items,
+      pending,
+      lines,
+      spending: fromCents(lines.reduce((sum, line) => sum + toCents(line.amount), 0)),
+      split: splitOf(items, pendingCents),
+    });
+  }
+  return views;
+}
+
 /** O que a fatura leva ao replay: as linhas e os outros da fatura em Outros gastos. */
 export function billLines(bill: CardBillView): CardLine[] {
   return bill.other === 0
@@ -158,7 +258,7 @@ export function billLines(bill: CardBillView): CardLine[] {
     : [...bill.lines, { category: "outros-gastos", amount: bill.other }];
 }
 
-/** As compras do mês (pelo dia da compra), por categoria: o ritmo diário (spec cartões §6.3). */
+/** As compras do mês (pelo dia da compra), por categoria: Gastos, calendário e `cards.purchases`; o ritmo usa `ceilingSpending`. */
 export function monthPurchases(
   input: Categorize & { month: string; transactions: readonly CardTransaction[] },
 ): { lines: CardLine[]; items: CardItemView[]; amount: number; count: number } {

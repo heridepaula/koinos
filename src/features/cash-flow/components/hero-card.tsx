@@ -136,6 +136,39 @@ function headline(view: HeroView): Headline {
       };
 }
 
+const longMonth = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long" });
+
+/** O mês por extenso ("dezembro") de uma chave AAAA-MM. */
+function monthName(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  return longMonth.format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** A divisão do gasto do teto: o que é compra nova e o que são parcelas de faturas antigas. */
+function splitLine(spending: HeroView["spending"], isCurrent: boolean): ReactNode {
+  if (spending.installments <= 0) return null;
+  return (
+    <>
+      {money(spending.newSpend)} de gasto novo + {money(spending.installments)} de parcelas já
+      feitas
+      {isCurrent && spending.pending > 0 ? (
+        <> · {money(spending.pending)} delas ainda vão cair na fatura</>
+      ) : null}
+    </>
+  );
+}
+
+/** As compras que já são do mês seguinte, porque o cartão fechou neste mês (nada quando zero). */
+function deferredLine(spending: HeroView["spending"]): ReactNode {
+  const { deferred } = spending;
+  if (!deferred || deferred.amount === 0) return null;
+  return (
+    <>
+      {money(deferred.amount)} já assumidos para {monthName(deferred.month)}
+    </>
+  );
+}
+
 /**
  * O topo da tela (comitê de 2026-11-29): a frase que responde "quanto ainda posso gastar", o
  * calendário do mês e, embaixo, a sobra para investir, os proventos e a reserva, em linhas.
@@ -152,6 +185,8 @@ export function HeroCard({ view }: { view: HeroView }) {
   const [selectedDay, setSelectedDay] = useState<number | null>(view.daily.peak);
   const capacity = monthCapacity(month);
   const head = headline(view);
+  const split = splitLine(view.spending, isCurrent);
+  const assumed = deferredLine(view.spending);
   // A sobra que chegou de meses anteriores: fora da virada, o convite para aportá-la.
   const idle = view.turnover === null && month.carryIn > 0 ? month.carryIn : null;
   const future =
@@ -167,6 +202,12 @@ export function HeroCard({ view }: { view: HeroView }) {
             <div className="grid gap-2">
               <h2 className="text-title-1 text-balance tabular-nums">{head.title}</h2>
               <p className="text-subheadline text-muted-foreground tabular-nums">{head.detail}</p>
+              {split ? (
+                <p className="text-subheadline text-muted-foreground tabular-nums">{split}</p>
+              ) : null}
+              {assumed ? (
+                <p className="text-subheadline text-muted-foreground tabular-nums">{assumed}</p>
+              ) : null}
             </div>
             <dl className="grid gap-3 border-t border-border/70 pt-4">
               <div className="flex items-center justify-between gap-3">

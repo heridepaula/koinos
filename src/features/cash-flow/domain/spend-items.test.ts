@@ -52,6 +52,7 @@ const bill = (items: CardItemView[], other = 0): CardBillView => ({
   other,
   passThrough: 0,
   reconciled: true,
+  split: { newSpend: items.reduce((sum, i) => sum + i.amount, 0), installments: 0 },
   lines: [],
   items,
 });

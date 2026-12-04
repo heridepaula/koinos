@@ -14,6 +14,8 @@ export type Pacing = {
   spent: number;
   /** O consumo em contas fixas, já lançado. */
   fixed: number;
+  /** O consumo não fixo já decidido antes do dia 1º (parcelas e compras antigas): entra na curva. */
+  committed: number;
   remaining: number;
   daysLeft: number;
   /** O restante pelos dias que faltam, para baixo no centavo. */
@@ -29,6 +31,8 @@ export function dailyPacing(input: {
   budget: number | null;
   consumption: number;
   fixedConsumption: number;
+  /** Consumo não fixo já decidido antes do dia 1º; entra inteiro na curva, como as fixas. */
+  committed?: number;
   /** O dia de hoje em São Paulo. */
   day: number;
   daysInMonth: number;
@@ -37,13 +41,16 @@ export function dailyPacing(input: {
   const available = toCents(input.budget);
   const spent = toCents(input.consumption);
   const fixed = toCents(input.fixedConsumption);
+  const committed = toCents(input.committed ?? 0);
   const remaining = available - spent;
   const daysLeft = Math.max(1, input.daysInMonth - input.day + 1);
   const percentSpent = available > 0 ? spent / available : null;
-  // As contas fixas vencem em dias certos: entram inteiras no esperado, e só o resto segue o dia.
+  // As contas fixas vencem em dias certos e o comprometido já estava decidido: entram inteiros no
+  // esperado (até o teto), e só o resto segue o dia.
+  const decided = Math.min(fixed + committed, available);
   const expected =
     available > 0
-      ? (fixed + (available - fixed) * (input.day / input.daysInMonth)) / available
+      ? (decided + (available - decided) * (input.day / input.daysInMonth)) / available
       : null;
   const status: PaceStatus =
     remaining <= 0 || percentSpent === null || expected === null
@@ -55,6 +62,7 @@ export function dailyPacing(input: {
     available: fromCents(available),
     spent: fromCents(spent),
     fixed: fromCents(fixed),
+    committed: fromCents(committed),
     remaining: fromCents(remaining),
     daysLeft,
     dailyTarget: remaining > 0 ? fromCents(Math.floor(remaining / daysLeft)) : 0,

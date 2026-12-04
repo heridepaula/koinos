@@ -55,6 +55,38 @@ describe("dailyPacing", () => {
     expect(pace({ ...rent, fixedConsumption: 0 })?.status).toBe("WARNING");
   });
 
+  it("o comprometido (parcelas e compras de antes do dia 1º) entra na curva como as fixas", () => {
+    const base = { budget: 6_000, consumption: 1_200, day: 1 };
+    expect(pace(base)).toMatchObject({ status: "WARNING", committed: 0 });
+    const withCommitted = pace({ ...base, committed: 1_200 });
+    expect(withCommitted).toMatchObject({ status: "HEALTHY", committed: 1_200 });
+    expect(withCommitted?.expected).toBeCloseTo(1_360 / 6_000, 10);
+  });
+
+  it("fixas e comprometido somam na curva", () => {
+    const mixed = pace({
+      budget: 6_000,
+      consumption: 4_200,
+      fixedConsumption: 3_000,
+      committed: 1_200,
+      day: 1,
+    });
+    expect(mixed?.expected).toBeCloseTo(4_260 / 6_000, 10);
+    expect(mixed?.status).toBe("HEALTHY");
+  });
+
+  it("fixas mais comprometido acima do teto ficam limitados ao teto", () => {
+    expect(
+      pace({
+        budget: 1_000,
+        consumption: 1_500,
+        fixedConsumption: 800,
+        committed: 700,
+        day: 1,
+      }),
+    ).toMatchObject({ expected: 1, status: "EXCEEDED" });
+  });
+
   it("acima do ritmo linear mais 10 pontos é Atenção", () => {
     expect(pace({ consumption: 1_500, day: 10 })?.status).toBe("WARNING");
     expect(pace({ consumption: 1_200, day: 10 })?.status).toBe("HEALTHY");

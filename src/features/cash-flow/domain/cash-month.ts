@@ -171,8 +171,9 @@ const consumptionOf = (s: Sums) =>
   Math.max(0, s.essential + s.lifestyle - s.offsetEssential - s.offsetLifestyle);
 
 /**
- * O consumo de um conjunto de lançamentos e linhas do cartão, pela mesma conta do replay: o ritmo
- * diário usa os lançamentos do mês com as compras do mês no cartão (spec cartões §6.3).
+ * O consumo de um conjunto de lançamentos e linhas do cartão, pela mesma conta do replay. O ritmo
+ * usa `ceilingSpending` (faturas fechadas e a aberta estimada); as compras por data alimentam só
+ * Gastos, o calendário e `cards.purchases`.
  */
 export function spendingOf(input: {
   entries: readonly CashEntry[];

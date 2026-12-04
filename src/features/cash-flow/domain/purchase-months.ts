@@ -12,7 +12,8 @@ import type { SpendItem } from "./spend-items";
 import type { CashEntry, CategoryDef } from "./types";
 
 // Os gastos pela data da compra (escolha do dono no comitê de 2026-11-29: a página Gastos e o card
-// "Para onde foi" usam o mesmo número do ritmo, as compras do mês, e não as faturas que fecharam).
+// "Para onde foi" pelas compras do mês, e não pelas faturas que fecharam; desde 2026-12-01 o ritmo lê as faturas por
+// `ceilingSpending` e não é mais o mesmo número).
 // O saldo do mês e a sobra continuam no replay pelas faturas (spec do fluxo de caixa §5).
 
 type Sources = {
