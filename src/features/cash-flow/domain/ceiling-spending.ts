@@ -33,7 +33,7 @@ export type CeilingSpending = {
    * 23 a 30/11 na fatura de dezembro): já decidido, como as parcelas. Sempre ≤ `newSpend`.
    */
   earlier: number;
-  /** Essas compras uma a uma, da maior para a menor. */
+  /** Essas compras e estornos um a um, da maior para a menor: a lista soma `earlier`. */
   earlierItems: CardItemView[];
   /**
    * As compras e estornos já lançados nos cartões que fecharam no mês (sem repasse): contam na fatura
@@ -88,7 +88,7 @@ export function ceilingSpending(input: {
     if (carried && consumes(item.category)) installments += cents;
     if (!carried && item.day < monthStart && consumes(item.category)) {
       earlier += cents;
-      if (item.kind === "CHARGE" && cents > 0) earlierItems.push(item);
+      earlierItems.push(item);
     }
     if (!consumes(item.category) || isFixed(item.category)) continue;
     if (carried || item.day < monthStart) committed += cents;

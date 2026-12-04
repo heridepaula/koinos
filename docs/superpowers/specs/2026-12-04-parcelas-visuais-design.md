@@ -36,8 +36,8 @@ faturas, e a fatura de dezembro traz compras de 23 a 30/11, que o Gastos lista e
 dono: juntar essas compras às parcelas, sem quarta cor.
 
 - `ceilingSpending` ganha `earlier` (do gasto novo, o que foi comprado antes do dia 1º do mês e está nas
-  faturas dele, sem parcelas nem repasse; ≤ `newSpend`) e `earlierItems` (as compras, da maior para a
-  menor). Nenhuma conta do teto muda.
+  faturas dele, sem parcelas nem repasse; ≤ `newSpend`) e `earlierItems` (as compras e os estornos,
+  da maior para a menor; a lista soma `earlier`, que desconta os estornos). Nenhuma conta do teto muda.
 - A barra: rosa = parcelas + `earlier` ("já presos"); azul = `newSpend − earlier` ("gasto do mês", que
   passa a bater com o Gastos); vazio = livre, igual a antes.
 - Abaixo da legenda: "R$ X de parcelas · R$ Y de compras de antes do mês"; o segundo valor abre a lista

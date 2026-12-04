@@ -220,7 +220,9 @@ describe("ceilingSpending", () => {
     });
     expect(result.earlier).toBe(70);
     expect(result.earlier).toBeLessThanOrEqual(result.newSpend);
-    expect(result.earlierItems).toHaveLength(1);
+    // A lista traz o estorno também: ela soma o mesmo valor de `earlier`.
+    expect(result.earlierItems.map((i) => i.amount)).toEqual([100, -30]);
+    expect(result.earlierItems.reduce((sum, i) => sum + i.amount, 0)).toBe(result.earlier);
   });
 
   it("as compras de um cartão já fechado no mês ficam assumidas para o mês seguinte", () => {
