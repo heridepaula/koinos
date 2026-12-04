@@ -2,7 +2,7 @@
 name: Planner
 description: Transforma um design aprovado em spec de implementação completa (arquivos, funções, testes, passos). Use depois do brainstorm e antes de qualquer código.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Write
 ---
 

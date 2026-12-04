@@ -2,7 +2,7 @@
 name: Reviewer
 description: Revisa a implementação contra a spec (correção, testes, regras do CLAUDE.md). Não edita código.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 
