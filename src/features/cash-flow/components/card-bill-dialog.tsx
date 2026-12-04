@@ -17,6 +17,7 @@ import type { CategoryDef } from "../domain/types";
 import { CardCategoryDialog } from "./card-category-dialog";
 import { CategoryTile } from "./category-tile";
 import { billSubtitle } from "./format";
+import { BillBar, InstallmentStrip } from "./installment-visuals";
 import { MerchantGroupedList } from "./merchant-grouped-list";
 
 // Só usado dentro da lista de lançamentos (cliente): sem "use client" próprio.
@@ -72,18 +73,13 @@ export function CardBillDialog({
           <section className="grid divide-y divide-border/60">
             <Row label="Gasto da fatura" value={money(bill.spending)} note="O que entra no mês." />
             {bill.split.installments > 0 ? (
-              <>
-                <Row
-                  label="Gasto novo"
-                  value={money(bill.split.newSpend)}
-                  note="Compras à vista e 1ª parcela das compras deste ciclo."
+              <div className="py-3">
+                <BillBar
+                  installments={bill.split.installments}
+                  newSpend={bill.split.newSpend}
+                  other={bill.other}
                 />
-                <Row
-                  label="Parcelas já feitas"
-                  value={money(bill.split.installments)}
-                  note="Da 2ª parcela em diante, de compras de faturas anteriores."
-                />
-              </>
+              </div>
             ) : null}
             {bill.other !== 0 ? (
               <Row
@@ -191,6 +187,7 @@ export function CardItemsList({
             {refund ? " · estorno" : ""}
             {item.passThrough ? " · repasse, fora dos gastos" : ""}
           </span>
+          <InstallmentStrip installment={item.installment} className="mt-0.5" />
         </span>
         <span
           className={cn(

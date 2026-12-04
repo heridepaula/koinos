@@ -873,6 +873,18 @@
     transform: translateY(32px) scale(0.98);
   }
 }
+/* A barra das parcelas enche da esquerda para a direita (design 2026-12-04-parcelas-visuais). */
+@keyframes bar-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar-fill {
+    transform-origin: left center;
+    animation: bar-fill 700ms var(--ease-smooth, ease-out) both;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),

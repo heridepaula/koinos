@@ -26,6 +26,7 @@ import { DestinationBar } from "./destination-bar";
 import { fromCents, toCents } from "../domain/money";
 import { ratioText, reserveMonthsText, yieldPhrase } from "./format";
 import { InfoButton } from "./info-button";
+import { MonthBar } from "./installment-visuals";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
 
@@ -144,20 +145,6 @@ function monthName(monthKey: string): string {
   return longMonth.format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
-/** A divisão do gasto do teto: o que é compra nova e o que são parcelas de faturas antigas. */
-function splitLine(spending: HeroView["spending"], isCurrent: boolean): ReactNode {
-  if (spending.installments <= 0) return null;
-  return (
-    <>
-      {money(spending.newSpend)} de gasto novo + {money(spending.installments)} de parcelas já
-      feitas
-      {isCurrent && spending.pending > 0 ? (
-        <> · {money(spending.pending)} delas ainda vão cair na fatura</>
-      ) : null}
-    </>
-  );
-}
-
 /** As compras que já são do mês seguinte, porque o cartão fechou neste mês (nada quando zero). */
 function deferredLine(spending: HeroView["spending"]): ReactNode {
   const { deferred } = spending;
@@ -185,7 +172,7 @@ export function HeroCard({ view }: { view: HeroView }) {
   const [selectedDay, setSelectedDay] = useState<number | null>(view.daily.peak);
   const capacity = monthCapacity(month);
   const head = headline(view);
-  const split = splitLine(view.spending, isCurrent);
+  const ceiling = view.pacing?.available ?? view.budget;
   const assumed = deferredLine(view.spending);
   // A sobra que chegou de meses anteriores: fora da virada, o convite para aportá-la.
   const idle = view.turnover === null && month.carryIn > 0 ? month.carryIn : null;
@@ -202,9 +189,13 @@ export function HeroCard({ view }: { view: HeroView }) {
             <div className="grid gap-2">
               <h2 className="text-title-1 text-balance tabular-nums">{head.title}</h2>
               <p className="text-subheadline text-muted-foreground tabular-nums">{head.detail}</p>
-              {split ? (
-                <p className="text-subheadline text-muted-foreground tabular-nums">{split}</p>
-              ) : null}
+              <MonthBar
+                ceiling={ceiling}
+                installments={view.spending.installments}
+                pending={view.spending.pending}
+                newSpend={view.spending.newSpend}
+                showPending={isCurrent}
+              />
               {assumed ? (
                 <p className="text-subheadline text-muted-foreground tabular-nums">{assumed}</p>
               ) : null}

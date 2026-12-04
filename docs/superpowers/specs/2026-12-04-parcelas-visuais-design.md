@@ -1,0 +1,69 @@
+# Parcelas em forma visual
+
+Comitê de design de 2026-12-04, escolha do dono (conceito A + C).
+
+## Problema
+
+O teto do mês já conta as parcelas (spec 2026-12-01), mas só aparecem como texto: uma linha cinza no
+topo ("R$ X de gasto novo + R$ Y de parcelas já feitas · R$ Z delas ainda vão cair na fatura"), duas
+linhas na fatura e "parcela 3/10" nos lançamentos. Só a previsão tem um visual (a escada). O dono não
+consegue ver o quanto do mês já está preso.
+
+## Pergunta que o topo responde (3 segundos)
+
+"Quanto do mês já está preso?" (resposta do dono). Aparece no topo do mês corrente, na fatura (diálogo)
+e nos lançamentos.
+
+## Conceito
+
+Uma regra visual: **cheio = já decidido, vazio = ainda é seu.**
+
+- **Topo (`MonthBar`):** o teto do mês é a barra, dividida em parcelas (já presas, `chart-5`), gasto
+  novo (`chart-1`) e livre (vazio). As parcelas que ainda vão cair na fatura ficam listradas, só no
+  mês corrente. Embaixo, três valores curtos: "já presos", "gasto novo", "livre". Passando do teto, a
+  barra enche, o livre some e o contorno fica vermelho.
+- **Fatura (`BillBar`):** a mesma barra, menor, em parcelas e gasto novo, no lugar das linhas "Gasto
+  novo" e "Parcelas já feitas". "Outros da fatura" continua como linha.
+- **Lançamentos e compras da fatura (`InstallmentStrip`):** cada compra parcelada tem uma tira de
+  casinhas: cheia = já paga, tracejada = a deste mês, vazia = ainda falta.
+- **Encantamento:** a barra enche da esquerda para a direita ao abrir o mês (`bar-fill`, 700 ms),
+  desligada com "reduzir movimento".
+
+## Removido / migrado
+
+- A linha de texto de 24 palavras do topo (`splitLine`) sai: vira a barra e três valores.
+- As linhas "Gasto novo" e "Parcelas já feitas" da fatura viram a barra; as notas explicativas saem.
+- A escada da previsão (`InstallmentSteps`) não muda.
+
+## Não muda
+
+Nenhuma conta: `ceilingSpending`, `CardBillView.split` e `installmentOutlook` seguem iguais. O código
+novo (`domain/installment-visual.ts`) só transforma esses números em frações e casinhas, com teste.
+
+## Contas
+
+- `monthBarShares({ceiling, installments, pending, newSpend})`: base = `max(teto, parcelas + gasto
+  novo)`; trechos = valor / base; livre = (base − gasto) / base; `over` quando o gasto passa do teto.
+  Sem barra (nulo) sem teto e sem gasto, e a `MonthBar` não aparece sem parcelas.
+- `installmentCells("3/10")` → 2 pagas, 1 do mês, 7 faltando.
+- `billBarShares`: parcelas, gasto novo e outros sobre o total da fatura.
+
+## Mobile e acessibilidade
+
+- A barra e a tira ocupam a largura da coluna; os valores quebram de linha.
+- A barra e a fatura têm `role="img"` com texto; a tira é decorativa (a linha já diz "parcela 3/10").
+- Os valores ficam sob `Sensitive` (modo privacidade); a barra mostra só a forma.
+
+## Tensões do comitê
+
+| Tensão | Quem | Decisão |
+|---|---|---|
+| Barra de 3 trechos × 2 tons só | Ive × Rams | 3 trechos: o dado é a divisão; o livre é vazio, sem cor. |
+| Um número seco × a barra | Rams × Ive | A barra: o leigo não entendeu "40% de quê?". |
+| Ver o livre × ver o que prende | Primo × Nathalia | A barra mostra os dois. |
+| Casinhas só em parcelas × em tudo | Kare × Federighi | Só em parcelas; a regra "cheio = decidido" vale na barra. |
+
+## Testes
+
+`domain/installment-visual.test.ts`: leitura de "3/10", casinhas, trechos que somam 1, excesso do
+teto, pendente limitado às parcelas, sem teto, fatura vazia.

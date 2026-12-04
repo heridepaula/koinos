@@ -4,6 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import type { SpendItem, SpendSource } from "../domain/spend-items";
 import type { CategoryDef } from "../domain/types";
 import { CategoryTile } from "./category-tile";
+import { InstallmentStrip } from "./installment-visuals";
 import { MerchantGroupedList } from "./merchant-grouped-list";
 
 const dayLabel = new Intl.DateTimeFormat("pt-BR", {
@@ -100,6 +101,7 @@ export function SpendItemList({
               <span className="truncate text-footnote text-muted-foreground">
                 {details.join(" · ")}
               </span>
+              <InstallmentStrip installment={item.installment} className="mt-0.5" />
             </span>
             <span className={cn("text-sm font-medium tabular-nums", refund && "text-gain")}>
               <Sensitive>
