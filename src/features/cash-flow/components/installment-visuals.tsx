@@ -19,6 +19,10 @@ const pct = (share: number) => `${(share * 100).toFixed(3)}%`;
 const PENDING_STRIPES =
   "bg-[repeating-linear-gradient(135deg,var(--color-chart-5)_0_5px,color-mix(in_oklab,var(--color-chart-5)_55%,transparent)_5px_10px)]";
 
+/** O quadradinho de "já presos" quando parte dele é listrada na barra: metade lisa, metade listrada. */
+const HELD_PARTLY_STRIPED =
+  "bg-[linear-gradient(90deg,var(--color-chart-5)_0_50%,transparent_50%),repeating-linear-gradient(135deg,var(--color-chart-5)_0_3px,color-mix(in_oklab,var(--color-chart-5)_55%,transparent)_3px_6px)]";
+
 function Swatch({ className }: { className: string }) {
   return (
     <span
@@ -31,7 +35,8 @@ function Swatch({ className }: { className: string }) {
 /**
  * A barra do mês, no topo: o teto inteiro dividido em já presos (parcelas e compras feitas antes do
  * mês, que já estão nas faturas dele), gasto do mês e livre. Sem nada preso não aparece: não há o
- * que mostrar.
+ * que mostrar. A nota "Listrado" só aparece quando parte das parcelas já caiu: com todas pendentes
+ * ela repetiria "de parcelas".
  */
 export function MonthBar({
   ceiling,
@@ -90,7 +95,7 @@ export function MonthBar({
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-footnote text-muted-foreground tabular-nums">
         <span>
-          <Swatch className="bg-chart-5" />
+          <Swatch className={shares.pending > 0 ? HELD_PARTLY_STRIPED : "bg-chart-5"} />
           <span className="font-medium text-foreground">{money(held)}</span> já presos
         </span>
         <span>
@@ -121,7 +126,7 @@ export function MonthBar({
           )
         ) : null}
       </p>
-      {showPending && pending > 0 ? (
+      {showPending && pending > 0 && pending < installments ? (
         <p className="flex items-center gap-1.5 text-footnote text-muted-foreground tabular-nums">
           <Swatch className={PENDING_STRIPES} />
           Listrado: {money(pending)} ainda vão cair na fatura.
