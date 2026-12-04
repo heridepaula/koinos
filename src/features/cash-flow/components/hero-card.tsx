@@ -27,6 +27,7 @@ import { fromCents, toCents } from "../domain/money";
 import { ratioText, reserveMonthsText, yieldPhrase } from "./format";
 import { InfoButton } from "./info-button";
 import { MonthBar } from "./installment-visuals";
+import { SpendItemList } from "./spend-item-list";
 
 const money = (value: number) => <Sensitive>{formatBRL(value)}</Sensitive>;
 
@@ -168,6 +169,7 @@ export function HeroCard({ view }: { view: HeroView }) {
   const { cashMonth: month, isCurrent } = view;
   const [reserveOpen, setReserveOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [earlierOpen, setEarlierOpen] = useState(false);
   // O dia mais caro já vem aberto: é o momento de encantamento da tela.
   const [selectedDay, setSelectedDay] = useState<number | null>(view.daily.peak);
   const capacity = monthCapacity(month);
@@ -194,7 +196,11 @@ export function HeroCard({ view }: { view: HeroView }) {
                 installments={view.spending.installments}
                 pending={view.spending.pending}
                 newSpend={view.spending.newSpend}
+                earlier={view.spending.earlier}
                 showPending={isCurrent}
+                onShowEarlier={
+                  view.spending.earlierItems.length > 0 ? () => setEarlierOpen(true) : undefined
+                }
               />
               {assumed ? (
                 <p className="text-subheadline text-muted-foreground tabular-nums">{assumed}</p>
@@ -295,7 +301,62 @@ export function HeroCard({ view }: { view: HeroView }) {
       </CardContent>
       <ReserveDialog view={view} open={reserveOpen} onOpenChange={setReserveOpen} />
       <HistoryDialog history={view.history} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <EarlierPurchasesDialog
+        view={view}
+        categories={categories}
+        open={earlierOpen}
+        onOpenChange={setEarlierOpen}
+      />
     </Card>
+  );
+}
+
+/**
+ * As compras feitas antes do mês que já estão nas faturas dele: contam como "já presos" na barra e,
+ * na página Gastos, aparecem no mês em que foram feitas.
+ */
+function EarlierPurchasesDialog({
+  view,
+  categories,
+  open,
+  onOpenChange,
+}: {
+  view: HeroView;
+  categories: ReadonlyMap<string, CategoryDef>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { earlier, earlierItems } = view.spending;
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className="sm:max-w-md">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>Compras de antes de {monthName(view.month)}</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription>
+            {money(earlier)} comprados antes do dia 1º que já estão nas faturas de{" "}
+            {monthName(view.month)}. Na página Gastos, cada um aparece no mês em que foi feito.
+          </ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
+        <ResponsiveDialogBody className="grid content-start gap-4">
+          <SpendItemList
+            withCategory
+            categories={categories}
+            items={earlierItems.map((item) => ({
+              id: item.id,
+              source: "CARTAO" as const,
+              day: item.day,
+              description: item.description,
+              origin: null,
+              category: item.category,
+              amount: item.amount,
+              installment: item.installment,
+              merchant: item.merchantKey,
+              merchantLabel: item.description,
+            }))}
+          />
+        </ResponsiveDialogBody>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 }
 

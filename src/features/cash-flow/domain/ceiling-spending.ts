@@ -29,6 +29,13 @@ export type CeilingSpending = {
   /** O consumo não fixo já decidido antes do dia 1º do mês (parcelas e compras antigas). */
   committed: number;
   /**
+   * Do gasto novo, o que foi comprado antes do dia 1º do mês e já está nas faturas dele (compras de
+   * 23 a 30/11 na fatura de dezembro): já decidido, como as parcelas. Sempre ≤ `newSpend`.
+   */
+  earlier: number;
+  /** Essas compras uma a uma, da maior para a menor. */
+  earlierItems: CardItemView[];
+  /**
    * As compras e estornos já lançados nos cartões que fecharam no mês (sem repasse): contam na fatura
    * do mês seguinte, não neste. Nulo sem nada.
    */
@@ -73,10 +80,16 @@ export function ceilingSpending(input: {
   let installments = 0;
   let pending = 0;
   let committed = 0;
+  let earlier = 0;
+  const earlierItems: CardItemView[] = [];
   for (const item of items) {
     const cents = toCents(item.amount);
     const carried = item.kind === "CHARGE" && cents > 0 && isCarriedInstallment(item.installment);
     if (carried && consumes(item.category)) installments += cents;
+    if (!carried && item.day < monthStart && consumes(item.category)) {
+      earlier += cents;
+      if (item.kind === "CHARGE" && cents > 0) earlierItems.push(item);
+    }
     if (!consumes(item.category) || isFixed(item.category)) continue;
     if (carried || item.day < monthStart) committed += cents;
   }
@@ -89,6 +102,7 @@ export function ceilingSpending(input: {
   }
 
   // Um cartão que fecha dentro do mês tem a fatura aberta no mês seguinte.
+  const newSpendCents = Math.max(0, toCents(consumption) - installments);
   const later = input.openBills.filter((bill) => bill.month > input.month);
   const deferredCents = later
     .flatMap((bill) => bill.items)
@@ -99,10 +113,12 @@ export function ceilingSpending(input: {
   return {
     consumption,
     fixed,
-    newSpend: fromCents(Math.max(0, toCents(consumption) - installments)),
+    newSpend: fromCents(newSpendCents),
     installments: fromCents(installments),
     pending: fromCents(pending),
     committed: fromCents(Math.max(0, committed)),
+    earlier: fromCents(Math.min(newSpendCents, Math.max(0, earlier))),
+    earlierItems: earlierItems.toSorted((a, b) => b.amount - a.amount),
     deferred:
       deferredMonth && deferredCents > 0
         ? { month: deferredMonth, amount: fromCents(deferredCents) }

@@ -29,37 +29,47 @@ function Swatch({ className }: { className: string }) {
 }
 
 /**
- * A barra do mês, no topo: o teto inteiro dividido em parcelas (já presas), gasto novo e livre.
- * Não aparece sem parcelas: sem elas o mês não tem nada "preso" para mostrar.
+ * A barra do mês, no topo: o teto inteiro dividido em já presos (parcelas e compras feitas antes do
+ * mês, que já estão nas faturas dele), gasto do mês e livre. Sem nada preso não aparece: não há o
+ * que mostrar.
  */
 export function MonthBar({
   ceiling,
   installments,
   pending,
   newSpend,
+  earlier,
   showPending,
+  onShowEarlier,
 }: {
   ceiling: number | null;
   installments: number;
   pending: number;
   newSpend: number;
+  /** Do gasto novo, o que foi comprado antes do mês. */
+  earlier: number;
   /** Só o mês corrente tem parcelas que ainda vão cair. */
   showPending: boolean;
+  /** Abre a lista das compras de antes do mês. */
+  onShowEarlier?: () => void;
 }) {
-  if (installments <= 0) return null;
+  if (installments + earlier <= 0) return null;
   const shares: BarShares | null = monthBarShares({
     ceiling,
     installments,
     pending: showPending ? pending : 0,
     newSpend,
+    earlier,
   });
   if (!shares) return null;
+  const held = installments + earlier;
+  const fresh = Math.max(0, newSpend - earlier);
   const free = Math.max(0, (ceiling ?? 0) - installments - newSpend);
   return (
     <div className="grid gap-2">
       <div
         role="img"
-        aria-label={`Parcelas ${formatBRL(installments)}, gasto novo ${formatBRL(newSpend)}${
+        aria-label={`Já presos ${formatBRL(held)}, gasto do mês ${formatBRL(fresh)}${
           ceiling !== null && free > 0 ? `, livre ${formatBRL(free)}` : ""
         }`}
         className={cn(
@@ -81,17 +91,34 @@ export function MonthBar({
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-footnote text-muted-foreground tabular-nums">
         <span>
           <Swatch className="bg-chart-5" />
-          <span className="font-medium text-foreground">{money(installments)}</span> já presos
+          <span className="font-medium text-foreground">{money(held)}</span> já presos
         </span>
         <span>
           <Swatch className="bg-chart-1" />
-          <span className="font-medium text-foreground">{money(newSpend)}</span> gasto novo
+          <span className="font-medium text-foreground">{money(fresh)}</span> gasto do mês
         </span>
         {ceiling !== null && free > 0 ? (
           <span>
             <Swatch className="bg-muted ring-1 ring-border" />
             <span className="font-medium text-foreground">{money(free)}</span> livre
           </span>
+        ) : null}
+      </p>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-footnote text-muted-foreground tabular-nums">
+        {installments > 0 ? <span>{money(installments)} de parcelas</span> : null}
+        {installments > 0 && earlier > 0 ? <span aria-hidden="true">·</span> : null}
+        {earlier > 0 ? (
+          onShowEarlier ? (
+            <button
+              type="button"
+              onClick={onShowEarlier}
+              className="rounded-md underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-3"
+            >
+              {money(earlier)} de compras de antes do mês
+            </button>
+          ) : (
+            <span>{money(earlier)} de compras de antes do mês</span>
+          )
         ) : null}
       </p>
       {showPending && pending > 0 ? (

@@ -26,11 +26,11 @@ export function installmentCells(text: string | null): InstallmentCells | null {
 
 /** Os trechos de uma barra, de 0 a 1 cada, que somam no máximo 1. */
 export type BarShares = {
-  /** Parcelas que já caíram na fatura. */
+  /** Parcelas que já caíram na fatura e compras de antes do mês. */
   launched: number;
   /** Parcelas que ainda vão cair (listradas). */
   pending: number;
-  /** Compra nova do mês. */
+  /** Compra feita no mês. */
   fresh: number;
   /** O que ainda sobra do teto (vazio). */
   free: number;
@@ -50,16 +50,19 @@ export function monthBarShares(input: {
   installments: number;
   pending: number;
   newSpend: number;
+  /** Do gasto novo, o que já estava decidido antes do mês (compras do ciclo anterior); vira "preso". */
+  earlier?: number;
 }): BarShares | null {
   const spent = input.installments + input.newSpend;
+  const earlier = Math.min(Math.max(0, input.earlier ?? 0), input.newSpend);
   const base = Math.max(input.ceiling ?? 0, spent);
   if (base <= 0) return null;
   const pending = Math.min(input.pending, input.installments);
-  const launched = input.installments - pending;
+  const launched = input.installments - pending + earlier;
   return {
     launched: clamp01(launched / base),
     pending: clamp01(pending / base),
-    fresh: clamp01(input.newSpend / base),
+    fresh: clamp01((input.newSpend - earlier) / base),
     free: clamp01((base - spent) / base),
     over: input.ceiling !== null && spent > input.ceiling,
   };

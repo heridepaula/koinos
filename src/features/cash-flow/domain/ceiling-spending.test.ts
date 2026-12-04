@@ -181,8 +181,46 @@ describe("ceilingSpending", () => {
       installments: 0,
       pending: 0,
       committed: 0,
+      earlier: 0,
+      earlierItems: [],
       deferred: null,
     });
+  });
+
+  it("as compras de antes do mês na fatura dele vão para `earlier`, sem as parcelas", () => {
+    const result = ceilingSpending({
+      ...base,
+      openBills: [
+        open(
+          [
+            item("mercado", 300, { day: day("2026-11-26") }),
+            item("restaurantes", 100, { day: day("2026-11-28") }),
+            item("mercado", 40, { day: day("2026-12-02") }),
+            item("compras", 50, { day: day("2026-11-28"), installment: "2/3" }),
+          ],
+          [pend("compras", 30)],
+        ),
+      ],
+    });
+    expect(result.earlier).toBe(400);
+    expect(result.earlierItems.map((i) => i.amount)).toEqual([300, 100]);
+    expect(result.installments).toBe(80);
+    expect(result.newSpend).toBe(440);
+  });
+
+  it("`earlier` desconta o estorno e nunca passa do gasto novo", () => {
+    const result = ceilingSpending({
+      ...base,
+      openBills: [
+        open([
+          item("mercado", 100, { day: day("2026-11-26") }),
+          item("mercado", -30, { day: day("2026-11-27") }),
+        ]),
+      ],
+    });
+    expect(result.earlier).toBe(70);
+    expect(result.earlier).toBeLessThanOrEqual(result.newSpend);
+    expect(result.earlierItems).toHaveLength(1);
   });
 
   it("as compras de um cartão já fechado no mês ficam assumidas para o mês seguinte", () => {

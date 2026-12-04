@@ -373,6 +373,8 @@ describe("os cartões na tela", () => {
       installments: 0,
       pending: 0,
       committed: 1_500,
+      earlier: 1_500,
+      earlierItems: expect.any(Array),
       deferred: { month: "2026-12", amount: 300 },
     });
     expect(nov.spending.consumption).toBe(nov.cashMonth.consumption);
@@ -437,6 +439,8 @@ describe("os cartões na tela", () => {
       installments: 0,
       pending: 0,
       committed: 0,
+      earlier: 0,
+      earlierItems: [],
       deferred: null,
     });
     expect(plain.cardSetup).toEqual({ enabled: false, connections: [] });
@@ -529,6 +533,8 @@ describe("os cartões na tela", () => {
         installments: 50,
         pending: 50,
         committed: 350,
+        earlier: 300,
+        earlierItems: expect.any(Array),
         deferred: null,
       });
       expect(dec.pacing).toMatchObject({

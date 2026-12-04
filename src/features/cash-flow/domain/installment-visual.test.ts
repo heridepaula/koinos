@@ -63,6 +63,20 @@ describe("monthBarShares", () => {
     expect(shares.launched + shares.pending + shares.fresh).toBeCloseTo(1, 10);
   });
 
+  it("as compras de antes do mês engrossam o preso e saem do gasto do mês, sem mudar o livre", () => {
+    const shares = monthBarShares({ ...december, earlier: 3358.52 })!;
+    expect(shares.launched).toBeCloseTo((2623.74 + 3358.52) / 7829.16, 6);
+    expect(shares.fresh).toBeCloseTo(458.41 / 7829.16, 6);
+    expect(shares.free).toBeCloseTo(888.49 / 7829.16, 4);
+    expect(shares.launched + shares.pending + shares.fresh + shares.free).toBeCloseTo(1, 10);
+  });
+
+  it("`earlier` nunca passa do gasto novo", () => {
+    const shares = monthBarShares({ ...december, earlier: 99999 })!;
+    expect(shares.fresh).toBe(0);
+    expect(shares.launched + shares.pending + shares.fresh + shares.free).toBeCloseTo(1, 10);
+  });
+
   it("sem teto, a barra é só o consumo e não marca excesso", () => {
     const shares = monthBarShares({ ceiling: null, installments: 100, pending: 0, newSpend: 300 })!;
     expect(shares.free).toBe(0);

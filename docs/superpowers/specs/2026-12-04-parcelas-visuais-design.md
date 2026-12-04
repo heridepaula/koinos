@@ -29,6 +29,21 @@ Uma regra visual: **cheio = já decidido, vazio = ainda é seu.**
 - **Encantamento:** a barra enche da esquerda para a direita ao abrir o mês (`bar-fill`, 700 ms),
   desligada com "reduzir movimento".
 
+## Revisão de 2026-12-04: compras de antes do mês
+
+O "gasto novo" de dezembro (R$ 3.816,93) não batia com a página Gastos (R$ 458,41): o teto lê as
+faturas, e a fatura de dezembro traz compras de 23 a 30/11, que o Gastos lista em novembro. Decisão do
+dono: juntar essas compras às parcelas, sem quarta cor.
+
+- `ceilingSpending` ganha `earlier` (do gasto novo, o que foi comprado antes do dia 1º do mês e está nas
+  faturas dele, sem parcelas nem repasse; ≤ `newSpend`) e `earlierItems` (as compras, da maior para a
+  menor). Nenhuma conta do teto muda.
+- A barra: rosa = parcelas + `earlier` ("já presos"); azul = `newSpend − earlier` ("gasto do mês", que
+  passa a bater com o Gastos); vazio = livre, igual a antes.
+- Abaixo da legenda: "R$ X de parcelas · R$ Y de compras de antes do mês"; o segundo valor abre a lista
+  das compras num diálogo.
+- Vale também nos meses fechados (compras de 24 a 31/10 na fatura de novembro).
+
 ## Removido / migrado
 
 - A linha de texto de 24 palavras do topo (`splitLine`) sai: vira a barra e três valores.
